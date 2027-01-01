@@ -100,4 +100,10 @@ If sign-in succeeds but the workspace cannot load, inspect the Auth UID, `users/
 - The user who creates Auth users in the Console must keep the credentials secure and share them privately only with the intended demo participants.
 - Cloud Functions-dependent registration/recovery workflows remain blocked unless already deployed and verified.
 - This runbook does not prove the live Hosting site matches the current GitHub revision.
-- Do not use predictions as real-world academic-risk assessments; the current model mapping/artifact correction remains a separate acceptance gate.
+- Use predictions as advisory indicators for the synthetic demo. The [model evaluation](../ml/EVALUATION.md) records the verified mapping, artifact, and limitations.
+
+## Local emulator rehearsal
+
+With Node.js 22 and Java 21, open two terminals in `frontend`. Run `npm ci` and `npm run emulators` in the first terminal. Add `VITE_FIREBASE_EMULATORS=true` to `frontend/.env.development.local` and run `npm run dev` in the second. The development app uses Auth at `127.0.0.1:9099` and Firestore at `127.0.0.1:8787` under `demo-edusmart-ai`. The app initializes that demo project even when a real web config is present locally.
+
+In the emulator, provision disposable Auth accounts and matching `users/{uid}` profiles using the same fields as the Spark runbook. Link the teacher/student records to those emulator UIDs. For the three-role rehearsal, use one assigned class/subject, an active enrollment, and a second student account for isolation checks. The administrator's optional **Demo data lab** creates academic fixtures only. Its teacher UID is a placeholder, so use your own emulator-linked profiles for the signed-in journey. Running the emulator is local development and does not release a Firebase target.

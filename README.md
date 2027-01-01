@@ -22,11 +22,11 @@ EduSmart AI is a college mini-project prototype that brings institute administra
 
 ## Important current limitations
 
-- The previous Firestore test/rule mismatch was resolved without weakening rules. Latest CI run [39119008601](https://github.com/mdanasaaq-design/EduSmart-AI/actions/runs/39119008601) passes 21 Firestore authorization tests, 4 Python ML tests, 15 browser/helper tests, ESLint and production build. See [Development Status](docs/DEVELOPMENT_STATUS.md) for details.
+- See [Development Status](docs/DEVELOPMENT_STATUS.md) for the current CI and emulator evidence, including the teacher workspace query regression.
 - The user's Firebase project is constrained to the no-Blaze/free plan. Callable Cloud Functions are required by some automated onboarding/account workflows and must not be assumed deployed. Do not upgrade billing as a default recommendation. For the immediate demo, the existing administrator and manually provisioned demo accounts may be used, with matching Firestore profiles and restrictive rules.
 - The numeric class mapping is consistent with the Low/Medium/High metadata and has deterministic Python/browser inference tests. The shipped model artifacts contain 40 trees and are byte-identical. On the synthetic holdout, scikit-learn probability averaging scores 86.25% and browser majority voting scores 87.08%; neither is real-world validation.
 - The academic-record screen requires an explicit missed-assessment count from 0–7 instead of guessing from saved marks. The model still uses synthetic training data and remains a demonstration-only, advisory feature.
-- Route-level lazy loading reduces the main JS chunk to 238.17 kB, but the Firebase SDK chunk is 560.38 kB (166.16 kB gzip) and still triggers Vite's large-chunk warning. Performance optimization remains in progress, not complete.
+- Route-level lazy loading keeps the Firebase SDK out of the initial landing page bundle. The separate Firebase chunk still triggers Vite's size warning.
 - The most recent known Hosting release used a local checkout that had not successfully synchronized to the intended latest GitHub source. Current live/source parity is unverified.
 
 ## Account and role workflow
@@ -51,7 +51,7 @@ The evaluation document distinguishes the 86.25% scikit-learn baseline from the 
 
 ## Run locally
 
-Requirements: a supported Node.js version, npm, and access to a Firebase project.
+Requirements: Node.js 22 and npm. Use Java 21 for the Firebase emulators.
 
 ```bash
 cd frontend
@@ -63,10 +63,11 @@ Create `frontend/.env.local` with the six Firebase Web App settings (see `fronte
 ```bash
 npm run dev
 npm run lint
+npm run test:rules
 npm run build
 ```
 
-The current CI workflow includes Firestore authorization tests, Python ML export/inference tests, browser model-contract and query-batching tests, ESLint and the production build. Latest full passing run: [39117547050](https://github.com/mdanasaaq-design/EduSmart-AI/actions/runs/39117547050).
+For a local rehearsal with synthetic accounts, use the [emulator setup](docs/FREE_PLAN_DEMO_SETUP.md#local-emulator-rehearsal). The synthetic seed and cleanup controls are available only in that local app mode.
 
 ## Firebase deployment
 

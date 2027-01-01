@@ -1,27 +1,25 @@
 # EduSmart AI — Development Status
 
-**Status updated:** 2026-10-18  
-**Repository:** `mdanasaaq-design/EduSmart-AI`, branch `main`  
-**Audit baseline:** `facd99297139a4e891ee461e3a674751d7bf24f0`  
-**Latest verified source revision:** `40bbe47f24e7327bf6c1512261bd8a1cc2ae206d`  
-**Firebase project:** `edusmart-ai-c4692`  
-**Hosting URL:** https://edusmart-ai-c4692.web.app
+- **Status updated:** 2027-01-01
+- **Repository:** `mdanasaaq-design/EduSmart-AI`, candidate branch `codex/exam-demo-p0`
+- **Audit baseline:** `facd99297139a4e891ee461e3a674751d7bf24f0`
+- **Candidate base:** `48b79435b0807ea534bfbf03b35fdf081d4673e3`
+- **Firebase project:** `edusmart-ai-c4692`
+- **Hosting URL:** https://edusmart-ai-c4692.web.app
 
 ## Current overall status
 
-**Not signed off.** The expanded CI suite now passes and the model artifacts are synchronized, but the manual Firebase Console demo setup and end-to-end role workflows have not been verified, the user's no-Blaze constraint blocks assuming callable workflows are available, and live deployment/source parity remains unverified.
+The P0 exam demo candidate restores the locked frontend setup and changes teacher history to load the selected student's records by authorized subject and enrollment. The previous class/subject-only queries were denied even for assigned teachers. The emulator permits teachers to read valid historical records after enrollment completion and requires an active enrollment for teacher writes. Assignment creation commits the assignment and class access together. Concurrent removals recalculate access inside a transaction.
 
-Work has progressed through CI recovery, ML artifact validation, academic-input correctness, enrollment integrity and initial UI performance work. The missed-assessment count is now an explicit validated input (0–7), enrollment/current-student pointer changes use Firestore write batches, and the landing preview labels its static metrics as illustrative. No Firebase deployment or Firebase data was changed. The latest full CI passed on revision `40bbe47f24e7327bf6c1512261bd8a1cc2ae206d` in run [39119454945](https://github.com/mdanasaaq-design/EduSmart-AI/actions/runs/39119454945). The build still reports the Firebase JavaScript chunk above 500 kB, and GitHub Actions emits a Node.js 20 deprecation warning for actions currently forced to Node.js 24. Local Windows working-tree synchronization remains unverified because the local machine's `git status` and diff are not available from this GitHub session.
+Synthetic seed and cleanup controls are restricted to local emulator mode. Seeding preserves existing fixtures and rejects collisions with untagged records, and cleanup removes only tagged fixtures. The approved Spark account setup remains manual. Production sign-in, rules, indexes and source parity remain pending. The candidate has no release approval.
 
-## Latest automated verification evidence
+## Verification evidence
 
-Historical failing baseline: [Frontend CI run 39010124131](https://github.com/mdanasaaq-design/EduSmart-AI/actions/runs/39010124131). Latest full passing verification, including missed-assessment parsing, student-deletion policy tests, role-boundary checks, ESLint and production build: [Frontend CI run 39119454945](https://github.com/mdanasaaq-design/EduSmart-AI/actions/runs/39119454945).
-
-- Dependency installation: passed.
-- Original Firestore Emulator authorization test step: **failed** due to the stale self-registration success test.
-- Follow-up CI after test correction: **PASS** for Firestore Emulator authorization tests, ESLint and production build.
-
-The exact original failed assertion was the self-registration success test receiving `PERMISSION_DENIED`; it now correctly expects denial, while the admin-create test uses a new UID. Full CI passed on run `39119008601`: 21 Firestore authorization tests, 4 Python ML tests, 15 browser/helper tests, ESLint and production build. The run includes missed-assessment parser boundaries, student deletion policy tests, teacher record-scope mutation denials, class-access and assignment write denials, and administrator self-demotion denial. Phase 1 remote CI recovery is complete. The full phase remains open until the user's local changes are inspected and synchronized safely.
+- Baseline failure: [GitHub Actions run 39129726551](https://github.com/mdanasaaq-design/EduSmart-AI/actions/runs/39129726551) on the candidate base failed ESLint after the emulator and model checks passed.
+- Candidate checks: clean `npm ci`, `npm run lint`, `npm run build`, `npm run test:rules` (25 Firestore emulator tests), 18 Node contract/helper tests, and 4 Python ML tests. Local checks used Node.js 24.22.3, Java 21, and Python 3.12.14. CI is configured for Node.js 22, Java 21 and Python 3.12.
+- Firestore regression coverage includes the teacher screen query, denied cross-role reads, completed and withdrawn enrollment behavior, assignment removal concurrency, and repeatable synthetic data operations.
+- The Vite and WebSocket dependency updates removed the critical-rated findings from `npm audit --omit=dev --package-lock-only`. Four high-rated entries remain in the Firebase dependency chain for the Node gRPC implementation. The browser build selects Firestore's web entry point and serves static files. Reassess those findings before a Firebase SDK migration or a Node server release.
+- The build still reports a Firebase chunk larger than 500 kB. The owner’s Windows checkout and live Firebase configuration need separate verification.
 
 ## Implemented in source (not equivalent to verified)
 
@@ -47,7 +45,7 @@ The current project plan must not assume Cloud Functions can be deployed. The fi
 A deeper source review indicates the current numeric mapping is internally consistent: low score/poor indicators map to numeric class 2 / High risk; middle scores map to 1 / Medium; high scores/strong indicators map to 0 / Low risk. Metadata order `Low, Medium, High` and leaf indices align with that encoding. The earlier audit's claim of a reversed mapping was incorrect. Add deterministic regression tests; do not change the mapping without test evidence.
 
 ### 3. Model artifact mismatch
-The model artifacts now contain 40 trees and are byte-identical. On the pinned synthetic holdout, scikit-learn probability averaging scored 86.25% (207/240), while the browser's per-tree majority vote scored 87.08% (209/240). Both measure agreement with formula-generated labels only and do not establish real-world performance. The browser vote-share rounding correction is covered by a fixed 23/40 → 58% regression case. A source-level fix now batches teacher queries beyond 30 assigned classes; the batching tests passed in the latest full CI run. Live teacher-role verification remains pending.
+The model artifacts now contain 40 trees and are byte-identical. On the pinned synthetic holdout, scikit-learn probability averaging scored 86.25% (207/240), while the browser's per-tree majority vote scored 87.08% (209/240). Both measure agreement with formula-generated labels only and do not establish real-world performance. The browser vote-share rounding correction is covered by a fixed 23/40 → 58% regression case. Teacher roster queries batch the assigned classes. The candidate scopes academic history separately by student enrollment and subject.
 
 ### 4. Deployment/source parity
 A previous local pull was blocked by a local modification to `frontend/src/services/authService.js`; a Hosting deployment then succeeded from the existing checkout. Newer source changes existed on GitHub. The current live site's source parity is unknown. Preserve local changes and verify the exact revision before any future release.
@@ -70,9 +68,9 @@ Hosting, Functions, rules and indexes are separate targets. Never infer their st
 
 ## Required next phases
 
-1. **Source synchronization and CI recovery:** preserve local changes, capture the exact failing test, reconcile the test with the approved security policy, then rerun rules tests, lint and build.
+1. **Source synchronization and CI recovery:** verify the P0 branch in GitHub Actions and preserve the owner’s local changes before syncing.
 2. **No-billing demo readiness:** verify the existing admin and manually provision safe demo roles if needed; document blocked callable flows.
-3. **ML correctness:** fix class encoding, synchronize artifact and training configuration, add parity tests and reevaluate the exact shipped model.
+3. **ML correctness:** keep the tested class mapping and synchronized artifacts. Make the saved result’s input scope and model version clear in the next milestone.
 4. **Academic workflow:** verify structure, enrollment, assignments, attendance, marks, prediction, recommendation and analytics.
 5. **Security acceptance:** test role boundaries and teacher assignment/enrollment scope.
 6. **UI/UX polish:** loading/error/empty states, responsive/accessibility review, then bundle optimization.

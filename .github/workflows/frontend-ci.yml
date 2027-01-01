@@ -56,11 +56,8 @@ jobs:
       - name: Install locked frontend dependencies
         run: npm ci
 
-      - name: Install temporary Firestore test tooling
-        run: npm install --no-save --package-lock=false @firebase/rules-unit-testing firebase-tools
-
       - name: Test Firestore authorization rules
-        run: npx firebase emulators:exec --config ../firebase.json --only firestore --project demo-edusmart-ai "node --test tests/firestore.rules.test.js"
+        run: npm run test:rules
 
       - name: Test browser model and data-integrity contracts
         run: node --test tests/modelInference.test.js tests/chunkArray.test.js tests/predictionFeatures.test.js tests/studentDeletionPolicy.test.js tests/sessionHint.test.js
