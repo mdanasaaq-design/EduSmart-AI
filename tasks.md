@@ -2,7 +2,7 @@
 
 **Last reviewed:** 2026-10-18  
 **Code baseline audited:** `facd992`  
-**Current status:** The P0 review branch locks the Firebase test tooling, restores lint and fixes the teacher history query. See [Development Status](docs/DEVELOPMENT_STATUS.md) for current test and deployment evidence. Live Firebase acceptance and the owner’s Windows checkout synchronization are pending.
+**Current status:** The exam candidate includes the P0 fixes, scoped predictions, accessible analytics and a repeatable local demo. The seeded three-role rehearsal passed in Chromium. See [Development Status](docs/DEVELOPMENT_STATUS.md) for current test and deployment evidence. Live Firebase acceptance and the owner’s Windows checkout synchronization are pending.
 
 Use:
 - `[x]` only for verified work.
@@ -94,6 +94,10 @@ Use:
 - [ ] Independently verify live rules and index state if deployment is authorized.
 
 ## Phase 6 — UI/UX and reliability polish (P2)
+
+- [x] Show the saved model version, class, year, subject and vote share to the student, with the matching recommendation.
+- [x] Use saved in-scope inputs and verify analytics with a text summary and mobile viewport.
+- [x] Rehearse with repeatable local Auth and Firestore fixtures and verify keyboard focus on the Analytics navigation control.
 
 - [ ] Verify Create Admin and Sign In navigation on live site.
 - [ ] Review loading, empty, success, validation and error states.

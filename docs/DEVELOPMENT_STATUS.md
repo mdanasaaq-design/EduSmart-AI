@@ -9,6 +9,8 @@
 
 ## Current overall status
 
+The private exam demo is ready for local rehearsal. `npm run seed:exam` prepares four disposable accounts and a linked cohort in the Auth and Firestore emulators. Attendance and marks are scoped to the selected student's enrollment and subject before inference. Each new insight records the scope and model version, and the student view pairs it with its recommendation. Analytics provides a text readout of saved prediction counts.
+
 The P0 exam demo candidate restores the locked frontend setup and changes teacher history to load the selected student's records by authorized subject and enrollment. The previous class/subject-only queries were denied even for assigned teachers. The emulator permits teachers to read valid historical records after enrollment completion and requires an active enrollment for teacher writes. Assignment creation commits the assignment and class access together. Concurrent removals recalculate access inside a transaction.
 
 Synthetic seed and cleanup controls are restricted to local emulator mode. Seeding preserves existing fixtures and rejects collisions with untagged records, and cleanup removes only tagged fixtures. The approved Spark account setup remains manual. Production sign-in, rules, indexes and source parity remain pending. The candidate has no release approval.
@@ -16,9 +18,9 @@ Synthetic seed and cleanup controls are restricted to local emulator mode. Seedi
 ## Verification evidence
 
 - Baseline failure: [GitHub Actions run 39129726551](https://github.com/mdanasaaq-design/EduSmart-AI/actions/runs/39129726551) on the candidate base failed ESLint after the emulator and model checks passed.
-- Candidate checks: clean `npm ci`, `npm run lint`, `npm run build`, `npm run test:rules` (25 Firestore emulator tests), 18 Node contract/helper tests, and 4 Python ML tests. Local checks used Node.js 24.22.3, Java 21, and Python 3.12.14. CI is configured for Node.js 22, Java 21 and Python 3.12.
+- Candidate checks: clean `npm ci`, `npm run lint`, `npm run build`, `npm run test:rules` (25 Firestore emulator tests), 20 Node contract/helper tests, and 4 Python ML tests. Local checks used Node.js 24.22.3, Java 21, and Python 3.12.14. CI is configured for Node.js 22, Java 21 and Python 3.12.
 - [Initial candidate run 53146351744](https://github.com/mdanasaaq-design/EduSmart-AI/actions/runs/53146351744) passed on the review branch. See [PR #2 checks](https://github.com/mdanasaaq-design/EduSmart-AI/pull/2/checks) for the latest candidate.
-- Headless Chromium with local Auth and Firestore emulators passed the three-role rehearsal with synthetic fixtures. The admin assigned a teacher through the UI. The teacher saved attendance, retained a mark after a denied write to a withdrawn enrollment, retried successfully after reactivation, and saw saved history after reload. Prediction and recommendation persisted. The linked student saw both values and the insight. A second student signed in and saw none of those records.
+- Headless Chromium with local Auth and Firestore emulators passed the three-role rehearsal with synthetic fixtures. The admin assigned a teacher through the UI. The teacher saved attendance, retained a mark after a denied write to a withdrawn enrollment, retried successfully after reactivation, and saw saved history after reload. Prediction and recommendation persisted. The linked student saw both values and the insight. A second student signed in and saw none of those records. The packaged fixture command ran twice, the analytics summary matched the saved count, and the student and analytics views fit a 390px viewport. The analytics dashboard button showed a keyboard focus outline.
 - Firestore regression coverage includes the teacher screen query, denied cross-role reads, completed and withdrawn enrollment behavior, assignment removal concurrency, and repeatable synthetic data operations.
 - The Vite and WebSocket dependency updates removed the critical-rated findings from `npm audit --omit=dev --package-lock-only`. Four high-rated entries remain in the Firebase dependency chain for the Node gRPC implementation. The browser build selects Firestore's web entry point and serves static files. Reassess those findings before a Firebase SDK migration or a Node server release.
 - The build still reports a Firebase chunk larger than 500 kB. The owner’s Windows checkout and live Firebase configuration need separate verification.
@@ -72,7 +74,7 @@ Hosting, Functions, rules and indexes are separate targets. Never infer their st
 
 1. **Source synchronization and CI recovery:** verify the P0 branch in GitHub Actions and preserve the owner’s local changes before syncing.
 2. **No-billing demo readiness:** verify the existing admin and manually provision safe demo roles if needed; document blocked callable flows.
-3. **ML correctness:** keep the tested class mapping and synchronized artifacts. Make the saved result’s input scope and model version clear in the next milestone.
+3. **ML correctness:** retain the tested class mapping, synchronized artifacts, and visible input scope and version.
 4. **Academic workflow:** verify structure, enrollment, assignments, attendance, marks, prediction, recommendation and analytics.
 5. **Security acceptance:** test role boundaries and teacher assignment/enrollment scope.
 6. **UI/UX polish:** loading/error/empty states, responsive/accessibility review, then bundle optimization.

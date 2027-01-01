@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "emulators": "firebase emulators:start --config ../firebase.json --only auth,firestore --project demo-edusmart-ai",
+    "seed:exam": "node scripts/seedExamDemo.mjs",
     "build": "vite build",
     "lint": "eslint .",
     "test:rules": "firebase emulators:exec --config ../firebase.json --only firestore --project demo-edusmart-ai \"node --test tests/firestore.rules.test.js\"",

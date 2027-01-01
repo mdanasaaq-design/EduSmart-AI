@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { ArrowLeft, Brain, ClipboardCheck, GraduationCap, TrendingUp, BookOpen, Sparkles, ShieldCheck, Activity } from 'lucide-react'
 import { collection, getDocs, query, where } from 'firebase/firestore'
 import { db } from '../firebase'
+import { findLatestInsight } from '../ml/predictionFeatures'
 
 export default function RoleDashboard({ user, onBack }) {
   const [records, setRecords] = useState({ marks: [], attendance: [], predictions: [], recommendations: [] })
@@ -9,19 +10,24 @@ export default function RoleDashboard({ user, onBack }) {
   const [assignments, setAssignments] = useState([])
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
+  const [retry, setRetry] = useState(0)
 
   useEffect(() => {
     if (!user || !['student', 'teacher'].includes(user.role)) return
+    let cancelled = false
     const load = async () => {
       setLoading(true)
+      setError('')
       try {
         if (user.role === 'teacher') {
           const assignmentSnap = await getDocs(query(collection(db, 'teacherAssignments'), where('teacherUserId', '==', user.uid)))
+          if (cancelled) return
           setAssignments(assignmentSnap.docs.map(x => ({ id: x.id, ...x.data() })))
           setError('')
           return
         }
         const studentSnap = await getDocs(query(collection(db, 'students'), where('userId', '==', user.uid)))
+        if (cancelled) return
         if (studentSnap.empty) {
           setStudent(null)
           setRecords({ marks: [], attendance: [], predictions: [], recommendations: [] })
@@ -36,25 +42,25 @@ export default function RoleDashboard({ user, onBack }) {
           getDocs(query(collection(db, 'predictions'), where('studentUserId', '==', user.uid))),
           getDocs(query(collection(db, 'recommendations'), where('studentUserId', '==', user.uid))),
         ])
+        if (cancelled) return
         setRecords({
           marks: marksSnap.docs.map(x => x.data()),
           attendance: attendanceSnap.docs.map(x => x.data()),
-          predictions: predictionsSnap.docs.map(x => x.data()),
-          recommendations: recommendationsSnap.docs.map(x => x.data()),
+          predictions: predictionsSnap.docs.map(x => ({ ...x.data(), id: x.id })),
+          recommendations: recommendationsSnap.docs.map(x => ({ ...x.data(), id: x.id })),
         })
         setError('')
       } catch (e) {
-        setError(e.message || 'Unable to load your academic dashboard.')
-      } finally { setLoading(false) }
+        if (!cancelled) setError(e.message || 'Unable to load your academic dashboard.')
+      } finally { if (!cancelled) setLoading(false) }
     }
     void load()
-  }, [user])
+    return () => { cancelled = true }
+  }, [user, retry])
 
   const avg = items => items.length ? (items.reduce((a, x) => a + Number(x.value || 0), 0) / items.length).toFixed(1) : '—'
-  // Firestore query results have no guaranteed chronological order unless explicitly ordered.
-  // Sort by the persisted timestamp so the dashboard consistently shows the newest insight.
-  const latestPrediction = [...records.predictions].sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0))[0]
-  const latestRecommendation = [...records.recommendations].sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0))[0]
+  const { prediction: latestPrediction, recommendation: latestRecommendation } = findLatestInsight(records.predictions, records.recommendations)
+  const savedDate = latestPrediction?.createdAt?.toDate?.()
   const isStudent = user?.role === 'student'
   const displayName = student?.name || user?.name || user?.email || 'there'
 
@@ -69,8 +75,8 @@ export default function RoleDashboard({ user, onBack }) {
           <div><span className="role-eyebrow"><Sparkles size={14} /> YOUR LEARNING SPACE</span><h1>{isStudent ? 'Your progress, at a glance.' : 'Welcome to your teaching space.'}</h1><p>{isStudent ? 'Hello ' + displayName.split(' ')[0] + ', here’s a thoughtful overview of your academic journey.' : 'A clearer view of student performance and the next steps that matter.'}</p></div>
           <div className="role-date-card"><span>YOUR ROLE</span><strong>{isStudent ? 'Student' : 'Teacher'}</strong><span className="role-date-sub"><ShieldCheck size={14} /> Secure workspace</span></div>
         </div>
-        {error && <div role="alert" className="role-alert">{error}</div>}
-        {loading ? <div className="role-loading"><span className="role-loader" /> Preparing your academic overview…</div> : isStudent ? (
+        {error && <div className="role-alert"><p role="alert">{error}</p><button type="button" className="mt-2 underline" onClick={() => setRetry(count => count + 1)}>Retry workspace</button></div>}
+        {loading ? <div role="status" className="role-loading"><span className="role-loader" /> Preparing your academic overview…</div> : error ? null : isStudent ? (
           <>
             <div className="role-stat-grid">
               <Stat label="Average marks" value={avg(records.marks) === '—' ? '—' : avg(records.marks) + '%'} icon={<GraduationCap size={19} />} note="Across recorded assessments" />
@@ -82,7 +88,19 @@ export default function RoleDashboard({ user, onBack }) {
               <article className="role-card role-risk-card">
                 <div className="role-card-heading"><span className="role-card-icon"><Brain size={19} /></span><div><h3>Latest AI risk insight</h3><p>Model-assisted academic indicator</p></div></div>
                 <div className="role-risk-result"><span className="role-risk-label">CURRENT RISK LEVEL</span><strong className={'risk-' + String(latestPrediction?.riskLevel || 'none').toLowerCase()}>{latestPrediction?.riskLevel || 'Not available'}</strong></div>
-                {latestPrediction ? <div className="role-facts"><Fact label="Model" value={latestPrediction.model || 'Random Forest'} /><Fact label="Confidence" value={latestPrediction.confidence == null ? '—' : latestPrediction.confidence + '%'} /><Fact label="Attendance used" value={latestPrediction.features?.attendance == null ? '—' : latestPrediction.features.attendance + '%'} /><Fact label="Average marks used" value={latestPrediction.features?.averageMarks == null ? '—' : latestPrediction.features.averageMarks + '%'} /></div> : <p className="role-empty-note">No prediction has been recorded yet. Your dashboard will show the latest insight when one is available.</p>}
+                {latestPrediction ? <>
+                  <div className="role-facts">
+                    <Fact label="Model version" value={latestPrediction.modelVersion || 'Unrecorded'} />
+                    <Fact label="Model vote share" value={latestPrediction.confidence == null ? '—' : latestPrediction.confidence + '%'} />
+                    <Fact label="Subject" value={latestPrediction.subjectName || 'Unrecorded'} />
+                    <Fact label="Academic year" value={latestPrediction.academicYearName || 'Unrecorded'} />
+                    <Fact label="Class" value={latestPrediction.className || 'Unrecorded'} />
+                    <Fact label="Saved" value={savedDate?.toLocaleString() || '—'} />
+                    <Fact label="Attendance used" value={latestPrediction.features?.attendance == null ? '—' : latestPrediction.features.attendance + '%'} />
+                    <Fact label="Average marks used" value={latestPrediction.features?.averageMarks == null ? '—' : latestPrediction.features.averageMarks + '%'} />
+                  </div>
+                  <p className="role-empty-note">The model was trained on synthetic data. Vote share measures how many trees chose the displayed label.</p>
+                </> : <p className="role-empty-note">No prediction has been recorded yet.</p>}
                 {latestRecommendation && <div className="role-recommendation"><span>RECOMMENDED NEXT STEP</span><p>{latestRecommendation.text}</p></div>}
               </article>
               <article className="role-card role-insight-card">
