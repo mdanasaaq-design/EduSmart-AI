@@ -111,7 +111,7 @@ export default function Assignments({ onBack }) {
 function Select({ label, value, set, options }) {
   return <label className="block">
     <span className="mb-1 block text-xs text-slate-400">{label}</span>
-    <select required value={value} onChange={event => set(event.target.value)} className="w-full rounded-lg border border-slate-700 bg-slate-950 p-3 text-sm">
+    <select required aria-label={label} value={value} onChange={event => set(event.target.value)} className="w-full rounded-lg border border-slate-700 bg-slate-950 p-3 text-sm">
       <option value="">Select...</option>
       {options.map(item => <option key={item.id} value={item.id}>{item.name}{item.code ? ' · ' + item.code : ''}</option>)}
     </select>
