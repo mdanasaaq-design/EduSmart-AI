@@ -1,4 +1,4 @@
-name: Deploy Firebase Hosting
+name: Check Firebase release access
 
 on:
   workflow_dispatch:
@@ -6,66 +6,80 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: firebase-hosting-production
-  cancel-in-progress: false
-
 jobs:
-  deploy:
-    name: Build and deploy production site
+  preflight:
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: frontend
     steps:
-      - name: Check out repository
-        uses: actions/checkout@v4
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: f2bf58bfb759990fbe5c9b4ce420707c03476144
+      - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: frontend/package-lock.json
-
-      - name: Verify Firebase deployment configuration
+      - name: Check project and secret bindings
         env:
-          FIREBASE_PROJECT_ID: ${{ secrets.VITE_FIREBASE_PROJECT_ID }}
-          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_EDUSMART_AI }}
-          VITE_FIREBASE_API_KEY: ${{ secrets.VITE_FIREBASE_API_KEY }}
-          VITE_FIREBASE_AUTH_DOMAIN: ${{ secrets.VITE_FIREBASE_AUTH_DOMAIN }}
-          VITE_FIREBASE_PROJECT_ID: ${{ secrets.VITE_FIREBASE_PROJECT_ID }}
-          VITE_FIREBASE_STORAGE_BUCKET: ${{ secrets.VITE_FIREBASE_STORAGE_BUCKET }}
-          VITE_FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.VITE_FIREBASE_MESSAGING_SENDER_ID }}
-          VITE_FIREBASE_APP_ID: ${{ secrets.VITE_FIREBASE_APP_ID }}
+          CONFIGURED_PROJECT: ${{ secrets.VITE_FIREBASE_PROJECT_ID }}
+          FIREBASE_RELEASE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_EDUSMART_AI }}
         run: |
           set -eu
-          for name in FIREBASE_PROJECT_ID FIREBASE_SERVICE_ACCOUNT VITE_FIREBASE_API_KEY VITE_FIREBASE_AUTH_DOMAIN VITE_FIREBASE_PROJECT_ID VITE_FIREBASE_STORAGE_BUCKET VITE_FIREBASE_MESSAGING_SENDER_ID VITE_FIREBASE_APP_ID; do
-            if [ -z "${!name}" ]; then
-              echo "::error::Missing required GitHub Actions secret: $name"
-              exit 1
-            fi
-          done
-          echo "All required deployment values are present."
-
-      - name: Install locked dependencies
-        run: npm ci
-
-      - name: Build production bundle
+          test "$CONFIGURED_PROJECT" = edusmart-ai-c4692 || { echo 'Firebase web project does not match the approved target.'; exit 1; }
+          test -n "$FIREBASE_RELEASE_ACCOUNT" || { echo 'Firebase deployment identity is unavailable.'; exit 1; }
+      - run: npm ci
+      - name: Verify release identity access
         env:
-          VITE_FIREBASE_API_KEY: ${{ secrets.VITE_FIREBASE_API_KEY }}
-          VITE_FIREBASE_AUTH_DOMAIN: ${{ secrets.VITE_FIREBASE_AUTH_DOMAIN }}
-          VITE_FIREBASE_PROJECT_ID: ${{ secrets.VITE_FIREBASE_PROJECT_ID }}
-          VITE_FIREBASE_STORAGE_BUCKET: ${{ secrets.VITE_FIREBASE_STORAGE_BUCKET }}
-          VITE_FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.VITE_FIREBASE_MESSAGING_SENDER_ID }}
-          VITE_FIREBASE_APP_ID: ${{ secrets.VITE_FIREBASE_APP_ID }}
-        run: npm run build
-
-      - name: Deploy to Firebase Hosting
-        uses: FirebaseExtended/action-hosting-deploy@v0
-        with:
-          repoToken: ${{ secrets.GITHUB_TOKEN }}
-          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_EDUSMART_AI }}
-          projectId: ${{ secrets.VITE_FIREBASE_PROJECT_ID }}
-          channelId: live
-          entryPoint: .
+          FIREBASE_RELEASE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_EDUSMART_AI }}
+        run: |
+          set -eu
+          umask 077
+          credentials="$(mktemp)"
+          trap 'rm -f "$credentials"' EXIT
+          printf '%s' "$FIREBASE_RELEASE_ACCOUNT" > "$credentials"
+          export GOOGLE_APPLICATION_CREDENTIALS="$credentials"
+          node --input-type=commonjs <<'JS'
+          const { GoogleAuth } = require('google-auth-library')
+          const project = 'edusmart-ai-c4692'
+          const required = [
+            'firebase.projects.get',
+            'firebasehosting.sites.get',
+            'firebasehosting.sites.update',
+            'firebaserules.releases.get',
+            'firebaserules.releases.update',
+            'firebaserules.rulesets.get',
+            'firebaserules.rulesets.create',
+            'datastore.indexes.list',
+          ]
+          async function check() {
+            const auth = new GoogleAuth({ scopes: ['https://www.googleapis.com/auth/cloud-platform'] })
+            const client = await auth.getClient()
+            const { data } = await client.request({
+              url: 'https://cloudresourcemanager.googleapis.com/v1/projects/' + project + ':testIamPermissions',
+              method: 'POST',
+              data: { permissions: required },
+            })
+            const granted = new Set(data.permissions ?? [])
+            const missing = required.filter(permission => !granted.has(permission))
+            if (missing.length) {
+              console.error('Deployment identity is missing permissions in ' + project + ': ' + missing.join(', '))
+              process.exitCode = 1
+              return
+            }
+            const { data: hosting } = await client.request({
+              url: 'https://firebasehosting.googleapis.com/v1beta1/sites/' + project + '/releases?pageSize=1',
+            })
+            const { data: rules } = await client.request({
+              url: 'https://firebaserules.googleapis.com/v1/projects/' + project + '/releases/cloud.firestore',
+            })
+            console.log('Verified previous Hosting release: ' + (hosting.releases?.[0]?.name ?? 'unavailable'))
+            console.log('Verified previous Firestore ruleset: ' + (rules.rulesetName ?? 'unavailable'))
+            if (!hosting.releases?.[0]?.name || !rules.rulesetName) process.exitCode = 1
+          }
+          check().catch(error => {
+            console.error('Firebase access check failed: HTTP ' + (error.response?.status ?? 'unavailable'))
+            process.exitCode = 1
+          })
+          JS
