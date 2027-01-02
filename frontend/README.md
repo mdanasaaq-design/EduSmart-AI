@@ -1,5 +1,7 @@
 # EduSmart AI Frontend
 
+> This guide covers the existing frontend. The [platform PRD](../prd.md) and [design proposal](../design.md) describe the next phase. See the [emulator rehearsal](../docs/FREE_PLAN_DEMO_SETUP.md#local-emulator-rehearsal) for disposable local accounts.
+
 React + Vite single-page application for the EduSmart AI educational institute management prototype.
 
 ## Responsibilities

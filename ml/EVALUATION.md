@@ -1,5 +1,7 @@
 # EduSmart AI — Synthetic Holdout Evaluation
 
+> This report describes the exact synthetic model baseline. The [platform plan](../prd.md) keeps this artifact advisory and requires a separately approved and independently evaluated trial before using real learner data.
+
 **Evaluation date:** 2026-10-18  
 **Training/evaluation script:** `ml/train_model.py`  
 **Dataset:** 1,200 synthetic records generated with seed 42  

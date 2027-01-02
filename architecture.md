@@ -99,3 +99,34 @@ The model was trained on synthetic/demo data. Tree-vote fraction shown as confid
 - Never expose credentials or commit `frontend/.env.local`.
 - Treat Firestore rules as mandatory authorization controls.
 - Distinguish implemented, tested, and planned features in documentation.
+
+## 9. Proposed platform architecture
+
+Sections 1–8 describe the existing Firebase application. This section describes the candidate platform design. The technology decision is gated by [PLAT-03](tasks.md#foundation-and-college-pilot).
+
+Keep a modular React application with shared navigation, a work inbox and explicit service interfaces. Separate records by domain so that a new module can be adopted without copying student profiles. Preserve existing working screens and reproduce their authorization and persistence behavior before any migration.
+
+| Domain | Authoritative record | Boundary |
+|---|---|---|
+| Identity | Person, institution membership, role grant, delegated relationship | Authentication provider authenticates. Domain rules decide record access |
+| Registrar | Institution, campus, academic term, program version, offering and enrollment | Admissions hands off an accepted application. The registrar creates the academic relationship |
+| Learning and exams | Session, attendance, submission, draft assessment, published result | Registrar consumes approved results. Connected LMS may own course content and provisional scores |
+| Credentials | Issued transcript or credential snapshot and revocation history | Verification exposes approved claims only |
+| Support and communications | Scoped support case, consent, notice and delivery status | Sensitive cases use narrower access than academic records |
+| Finance | Student charge or invoice reference, payment and settlement status | Payment provider controls funds. Accounting owns posted books |
+| Vocational | Placement, employer relationship, evidence, competency and assessor decision | Supervisor provides scoped evidence. An authorized assessor publishes the outcome |
+| Integrations and reporting | External reference mappings, reconciliation and authorized export snapshots | Source records stay with domain owners. Reporting uses controlled derived data |
+
+### Identity, data and consistency
+
+Use stable institution, campus, person, membership, enrollment and offering identifiers. A person can have multiple institution memberships and roles. Authorization checks the active role, organization, relationship to the record and action. A human-readable identifier is scoped to the institution or external authority that issues it.
+
+Version program rules, grading, academic periods and transcripts. Keep corrections auditable instead of overwriting published history. Treat attendance days as local dates and delivery events as timestamps. Ensure repeat operations produce a single logical enrollment, grade publication or finance event. Every import supports dry run, duplicate detection, a safe retry and reconciliation.
+
+### Persistence evaluation and migration
+
+Start with the current Firebase stack for the demo and prototypes. Compare tenant-aware Firestore with a relational design on representative query limits, cross-entity transactions, isolation, reporting and cost. Use synthetic two-tenant fixtures and an intake-to-transcript scenario. The outcome may retain Firestore. A migration needs a recorded decision, tested field mappings, source/target counts, integrity checks, replay, cutover owner and rollback.
+
+### Integrations and delivery
+
+Use supported APIs and minimum permissions, with safe retries, verified webhook authenticity where applicable, idempotency keys and an operator-visible reconciliation queue. Choose exchanges by use case, such as OneRoster for rosters, LTI for learning tools, QTI for items and Open Badges or CLR for credentials. Staging uses separate credentials and authorized test data. The [operations plan](docs/SECURITY_AND_OPERATIONS.md) owns privacy, monitoring, recovery and release safeguards.

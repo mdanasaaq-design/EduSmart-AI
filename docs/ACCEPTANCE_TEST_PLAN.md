@@ -1,5 +1,7 @@
 # EduSmart AI — Acceptance Test Plan
 
+> Sections A–I include dated mini-project check results and live prerequisites. The [current evidence ledger](DEVELOPMENT_STATUS.md) records the merged local browser and CI outcomes. Live sign-in, permissions and workflows remain pending.
+
 **Purpose:** Define the tests required to call a feature verified. This is a plan, not a claim that tests have been run.  
 **Audit date:** 2026-10-18  
 **Latest passing CI reference:** [run 39119454945](https://github.com/mdanasaaq-design/EduSmart-AI/actions/runs/39119454945)
@@ -162,3 +164,18 @@ For each executed test, record:
 - Test ID and result (PASS/FAIL/BLOCKED).
 - Exact error or screenshot filename, excluding credentials and personal data.
 - Follow-up bug ID.
+
+## J. Institutional platform acceptance
+
+| ID | Stage | Scenario and pass criterion |
+|---|---|---|
+| PLAT-T01 | 1 | Import one invalid and one valid cohort file. Valid retry creates one student/enrollment with the original source IDs. Failures are explicit and reconciled |
+| PLAT-T02 | 1 | Sign in as registrar, instructor and learner. Accept an application, enroll the learner, publish a timetable, mark attendance and feedback, approve grades, then sign in again and download the issued transcript |
+| PLAT-T03 | 1 | Direct access and UI attempts from another tenant, unrelated learner, unassigned instructor and revoked staff member fail |
+| PLAT-T04 | 1 | Interrupt a write and retry. Preserve the draft, persist the correct outcome once, and retain a complete change history |
+| PLAT-T05 | 1 | Export, restore into isolated staging and reconcile IDs and totals. Verify mobile, keyboard, screen-reader, pending and error states |
+| PLAT-T06 | 2 | Guardian can only access an eligible relationship. Revocation takes effect and prior decisions remain auditable. Payment replay and migration ledger reconcile |
+| PLAT-T07 | 3 | Employer can submit scoped evidence and assessor alone approves it. Test transfer equivalence, grade amendments, revocation and regulator export |
+| PLAT-T08 | 4 | During parallel operations validate data counts, permissions, workflow parity, support, rollback and usable exports before replacing a prior tool |
+
+All platform cases are planned. PR and release ledgers belong in [Development Status](DEVELOPMENT_STATUS.md).

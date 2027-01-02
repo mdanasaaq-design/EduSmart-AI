@@ -1,5 +1,7 @@
 # EduSmart AI — Repository Audit
 
+> Historical audit of the pre-merge candidate. Preserve the original findings and run references below. See [Development Status](DEVELOPMENT_STATUS.md) for the merged baseline, local validation and unresolved live deployment.
+
 **Audit date:** 2026-10-18  
 **Repository:** [mdanasaaq-design/EduSmart-AI](https://github.com/mdanasaaq-design/EduSmart-AI)  
 **Branch reviewed:** `main`  
