@@ -168,6 +168,185 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    // Timetable reads and session roll writes use the same enrollment scope
+    // as academic records. A timetable link is only an address, never a grant.
+    function timetableEnrollment(session, studentId) {
+      return get(/databases/$(database)/documents/enrollments/$(studentId + '__' + session.classId + '__' + session.academicYearId)).data;
+    }
+    function studentCanReadSession(session) {
+      let link = get(/databases/$(database)/documents/studentTimetableLinks/$(request.auth.uid)).data;
+      let enrollment = timetableEnrollment(session, link.studentId);
+      return get(/databases/$(database)/documents/students/$(link.studentId)).data.userId == request.auth.uid
+        && enrollment.studentUserId == request.auth.uid
+        && enrollment.sectionId == session.sectionId
+        && enrollment.status == 'Active';
+    }
+    function managesSession(session) {
+      return isAdmin() || (hasTeachingAssignment(session.classId, session.subjectId)
+        && session.teacherUserId == request.auth.uid);
+    }
+
+    match /studentTimetableLinks/{userId} {
+      allow get: if isStudent() && request.auth.uid == userId;
+      allow create, update: if isStudent()
+        && request.auth.uid == userId
+        && request.resource.data.keys().hasOnly(['studentId'])
+        && request.resource.data.studentId is string
+        && get(/databases/$(database)/documents/students/$(request.resource.data.studentId)).data.userId == userId;
+    }
+
+    match /scheduleDays/{date} {
+      allow get, create, update: if isAdmin();
+    }
+
+    match /classSessions/{sessionId} {
+      allow read: if isAdmin()
+        || (isTeacher() && resource.data.teacherUserId == request.auth.uid)
+        || (isStudent() && studentCanReadSession(resource.data));
+      allow create: if isAdmin() && request.resource.data.status == 'Published';
+      allow update: if isAdmin() && resource.data.status == 'Published'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'cancelledAt'])
+        && request.resource.data.status == 'Cancelled' && request.resource.data.cancelledAt == request.time;
+
+      match /coursework/{taskId} {
+        function lessonSession() {
+          return get(/databases/$(database)/documents/classSessions/$(sessionId)).data;
+        }
+        function teachesLesson() {
+          return managesSession(lessonSession());
+        }
+        allow read: if teachesLesson() || (isStudent() && studentCanReadSession(lessonSession()));
+        allow create: if teachesLesson() && lessonSession().status == 'Published'
+          && request.resource.data.keys().hasOnly(['title', 'instructions', 'createdAt'])
+          && request.resource.data.title is string && request.resource.data.title.size() > 0 && request.resource.data.title.size() <= 100
+          && request.resource.data.instructions is string
+          && request.resource.data.instructions.size() > 0 && request.resource.data.instructions.size() <= 4000
+          && request.resource.data.createdAt == request.time;
+
+        match /submissions/{enrollmentId} {
+          function submitsAsStudent() {
+            let session = lessonSession();
+            let enrollment = get(/databases/$(database)/documents/enrollments/$(enrollmentId)).data;
+            return isStudent() && enrollment.studentUserId == request.auth.uid
+              && enrollmentId == enrollment.studentId + '__' + enrollment.classId + '__' + enrollment.academicYearId
+              && enrollment.classId == session.classId && enrollment.academicYearId == session.academicYearId
+              && enrollment.sectionId == session.sectionId && enrollment.status == 'Active';
+          }
+          function taskOpen() {
+            return lessonSession().status == 'Published'
+              && exists(/databases/$(database)/documents/classSessions/$(sessionId)/coursework/$(taskId));
+          }
+          function validAnswer() {
+            return request.resource.data.answer is string && request.resource.data.answer.size() > 0
+              && request.resource.data.answer.size() <= 8000 && request.resource.data.submittedAt == request.time;
+          }
+          allow get: if teachesLesson() || submitsAsStudent();
+          allow list: if teachesLesson();
+          allow create: if taskOpen() && submitsAsStudent()
+            && request.resource.data.keys().hasOnly(['answer', 'submittedAt']) && validAnswer();
+          allow update: if taskOpen() && (
+            (submitsAsStudent() && !('feedback' in resource.data)
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['answer', 'submittedAt'])
+              && validAnswer())
+            || (teachesLesson()
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['feedback', 'reviewedAt'])
+              && request.resource.data.feedback is string && request.resource.data.feedback.size() > 0
+              && request.resource.data.feedback.size() <= 4000 && request.resource.data.reviewedAt == request.time)
+          );
+        }
+      }
+    }
+
+    match /sessionAttendance/{sessionId}/entries/{enrollmentId} {
+      function session() {
+        return get(/databases/$(database)/documents/classSessions/$(sessionId)).data;
+      }
+      function enrollment() {
+        return get(/databases/$(database)/documents/enrollments/$(enrollmentId)).data;
+      }
+      function enrollmentMatchesSession() {
+        return enrollmentId == enrollment().studentId + '__' + enrollment().classId + '__' + enrollment().academicYearId
+          && enrollment().classId == session().classId
+          && enrollment().academicYearId == session().academicYearId
+          && enrollment().sectionId == session().sectionId;
+      }
+      function validEntry() {
+        let revision = string(request.resource.data.revision);
+        let audit = getAfter(/databases/$(database)/documents/sessionAttendance/$(sessionId)/entries/$(enrollmentId)/changes/$(revision)).data;
+        return managesSession(session())
+          && audit.changedAt == request.time && audit.actorUid == request.auth.uid
+          && session().status == 'Published'
+          && enrollmentMatchesSession()
+          && enrollment().status == 'Active'
+          && request.resource.data.keys().hasOnly(['status', 'updatedAt', 'revision'])
+          && request.resource.data.status in ['Present', 'Late', 'Absent', 'Excused']
+          && request.resource.data.updatedAt == request.time;
+      }
+      allow list: if managesSession(session());
+      allow get: if managesSession(session())
+        || (isStudent() && enrollment().studentUserId == request.auth.uid && enrollmentMatchesSession());
+      allow create: if validEntry() && request.resource.data.revision == 1;
+      allow update: if validEntry() && request.resource.data.revision == resource.data.revision + 1;
+
+      match /changes/{revision} {
+        function rollPath() {
+          return /databases/$(database)/documents/sessionAttendance/$(sessionId)/entries/$(enrollmentId);
+        }
+        allow read: if managesSession(session());
+        allow create: if managesSession(session())
+          && request.resource.data.keys().hasOnly(['actorUid', 'status', 'previousStatus', 'changedAt'])
+          && request.resource.data.actorUid == request.auth.uid
+          && request.resource.data.changedAt == request.time
+          && request.resource.data.status == getAfter(rollPath()).data.status
+          && getAfter(rollPath()).data.updatedAt == request.time
+          && revision == string(getAfter(rollPath()).data.revision)
+          && request.resource.data.previousStatus == (exists(rollPath()) ? get(rollPath()).data.status : '');
+      }
+    }
+
+    match /publishedResults/{enrollmentId} {
+      function resultEnrollment() {
+        return get(/databases/$(database)/documents/enrollments/$(enrollmentId)).data;
+      }
+      function linkedToResult() {
+        return isStudent() && resultEnrollment().studentUserId == request.auth.uid;
+      }
+      function versionPath(revision) {
+        return /databases/$(database)/documents/publishedResults/$(enrollmentId)/versions/$(revision);
+      }
+      function validPublication() {
+        let next = string(request.resource.data.revision);
+        let release = getAfter(versionPath(next)).data;
+        return isAdmin() && resultEnrollment().studentUserId is string
+          && resultEnrollment().studentUserId.size() > 0
+          && resultEnrollment().status in ['Active', 'Completed']
+          && request.resource.data.keys().hasOnly(['revision', 'marks'])
+          && release.marks == request.resource.data.marks && release.publishedAt == request.time;
+      }
+      allow get: if isAdmin() || linkedToResult();
+      allow create: if validPublication() && request.resource.data.revision == 1;
+      allow update: if validPublication() && request.resource.data.revision == resource.data.revision + 1;
+
+      match /versions/{version} {
+        allow read: if isAdmin() || linkedToResult();
+        allow create: if isAdmin()
+          && version == string(getAfter(/databases/$(database)/documents/publishedResults/$(enrollmentId)).data.revision)
+          && version == string(request.resource.data.revision)
+          && request.resource.data.publishedBy == request.auth.uid
+          && request.resource.data.publishedAt == request.time
+          && request.resource.data.studentName == resultEnrollment().studentName
+          && request.resource.data.admissionNumber == resultEnrollment().admissionNumber
+          && request.resource.data.className == resultEnrollment().className
+          && request.resource.data.academicYearName == resultEnrollment().academicYearName
+          && request.resource.data.marks is list && request.resource.data.marks.size() > 0
+          && request.resource.data.marks.size() <= 40
+          && request.resource.data.reason is string && request.resource.data.reason.size() <= 500
+          && (request.resource.data.revision == 1 || request.resource.data.reason.size() > 0)
+          && request.resource.data.keys().hasOnly(['revision', 'marks', 'publishedBy', 'publishedAt',
+            'studentName', 'admissionNumber', 'className', 'academicYearName', 'reason']);
+      }
+    }
+
     match /attendance/{id} {
       allow read: if canReadAcademicRecord();
       allow create: if canCreateAcademicRecord();

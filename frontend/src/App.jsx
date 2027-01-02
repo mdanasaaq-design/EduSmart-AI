@@ -14,6 +14,8 @@ const StudentsEnrollments = lazy(() => import('./pages/admin/StudentsEnrollments
 const Assignments = lazy(() => import('./pages/admin/Assignments'))
 const AdminManagement = lazy(() => import('./pages/admin/AdminManagement'))
 const UserAccess = lazy(() => import('./pages/admin/UserAccess'))
+const SessionWorkspace = lazy(() => import('./pages/SessionWorkspace'))
+const PublishedResults = lazy(() => import('./pages/PublishedResults'))
 const AcademicRecords = lazy(() => import('./pages/AcademicRecords'))
 const Analytics = lazy(() => import('./pages/Analytics'))
 const RoleDashboard = lazy(() => import('./pages/RoleDashboard'))
@@ -80,6 +82,8 @@ function App() {
   if (page === 'assignments') return <PageBoundary><Assignments onBack={() => setPage('dashboard')} /></PageBoundary>
   if (page === 'user-access') return <PageBoundary>{user?.role === 'admin' ? <UserAccess user={user} onBack={() => setPage('dashboard')} /> : <RoleDashboard user={user} onBack={() => setPage('dashboard')} />}</PageBoundary>
   if (['teachers', 'subjects'].includes(page)) return <PageBoundary><AdminManagement type={page} onBack={() => setPage('dashboard')} /></PageBoundary>
+  if (page === 'sessions' && ['admin', 'teacher', 'student'].includes(user?.role)) return <PageBoundary><SessionWorkspace user={user} onBack={() => setPage('dashboard')} /></PageBoundary>
+  if (page === 'results' && ['admin', 'student'].includes(user?.role)) return <PageBoundary><PublishedResults user={user} onBack={() => setPage('dashboard')} /></PageBoundary>
   if (page === 'records') return <PageBoundary><AcademicRecords user={user} onBack={() => setPage('dashboard')} /></PageBoundary>
   if (page === 'analytics') return <PageBoundary><Analytics onBack={() => setPage('dashboard')} /></PageBoundary>
   if (page === 'role') return <PageBoundary><RoleDashboard user={user} onBack={() => setPage('dashboard')} /></PageBoundary>

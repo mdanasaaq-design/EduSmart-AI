@@ -14,6 +14,10 @@ Updated 2 January 2027. This page records evidence. Proposed scope and sequencin
 | Global platform | Plan merged | [PR #3](https://github.com/mdanasaaq-design/EduSmart-AI/pull/3) sets the first college pilot and later expansion. The pilot uses synthetic data while institutional ownership, data approval and persistence decisions are pending |
 | Roster import | Tested locally on the implementation branch | One-section CSV preview, valid atomic writes, rollback on conflict, duplicate-safe retry and preserved account linkage. The current Firebase app remains the persistence baseline. This work does not complete the public admissions or registrar pilot |
 
+## Pilot workflow increment
+
+Class Timetable now supports one-date session publication, conflicting teacher/room/section checks, cancellation history, an enrollment-scoped attendance register, auditable corrections and session-linked text coursework. This uses the existing Firebase emulator workflow and synthetic fixtures. Production deployment remains deferred at the user's request. Grade Approval lets an administrator review saved marks and release versioned academic results. A linked learner can read or print the result, and corrections preserve previous versions. Public admissions, institution-specific transcript policies, export/restore and institutional sign-off remain separate work.
+
 ## Next actions
 
 - **Existing release:** REL-01 verifies the account receiving IAM grants is the deployment identity. Then run the permissions preflight and REL-02. See the [runbook](FIREBASE_DEPLOYMENT.md).
