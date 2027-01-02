@@ -1,7 +1,7 @@
 # EduSmart AI — Project Rules
 
 ## 1. Scope
-Build only what is needed for the academic mini-project prototype. Do not add commercial SaaS features or unrelated infrastructure without explicit approval.
+Keep the existing release work and platform expansion separately reviewable. Implement tasks from the approved phase in the [roadmap](docs/PHASED_ROADMAP.md). Review scope changes before making them.
 
 ## 2. Approved technology
 - React + Vite
@@ -11,10 +11,10 @@ Build only what is needed for the academic mini-project prototype. Do not add co
 - Python, Pandas, NumPy, Scikit-learn for model training
 - Git and GitHub
 
-Do not introduce Kiro, Postman, PostgreSQL, SQLAlchemy, custom JWT, unnecessary FastAPI, or microservices.
+Use the existing stack for the current release. Evaluate alternative persistence through the documented architecture spike and record the decision before adopting a new database, framework or service.
 
 ## 3. Git and editing
-- Work directly on `main` unless asked to use a branch.
+- Use a focused branch and reviewable change against `main`; preserve existing worktrees and uncommitted edits.
 - Fetch the latest file SHA before updating an existing GitHub file.
 - Keep commits focused and descriptive.
 - Preserve local changes; do not recommend destructive resets to solve ordinary merge conflicts.

@@ -11,6 +11,14 @@ This repository hosts the Vite single-page application from `frontend/dist`. Fir
 
 Confirm the intended project before any authorized deployment.
 
+## Current preflight and release gate
+
+The [latest recorded preflight](https://github.com/mdanasaaq-design/EduSmart-AI/actions/runs/53287671810) authenticated the GitHub service-account key but returned HTTP 403 for Firebase project, Hosting and Firestore access. Confirm the Google Cloud IAM principal matches the GitHub credential and inspect effective permissions on `edusmart-ai-c4692`. Report only comparison outcomes and sanitized error codes in public logs. Do not expose the key, account identifier or private policy data.
+
+Once IAM succeeds, record the prior Hosting release and Firestore ruleset. Review the rules and index diff before any authorized deployment. Use only the intended Firebase targets and verify the served revision. Run the role walkthrough with disposable Auth accounts and synthetic records, checking denied access as well as normal workflows. Record the result and cleanup separately.
+
+The institutional platform needs its own staging and data-authorization gates. [Platform operations](SECURITY_AND_OPERATIONS.md)
+
 ## Binding billing constraint
 
 The project owner does **not** want to upgrade Firebase to Blaze. Do not recommend enabling billing as the default way to finish the project.

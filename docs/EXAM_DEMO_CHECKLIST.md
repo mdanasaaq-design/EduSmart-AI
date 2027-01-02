@@ -1,5 +1,7 @@
 # EduSmart AI — Exam Demonstration Checklist
 
+> Use this checklist for the existing mini-project release. The local synthetic walkthrough was verified from a fresh demo extraction. The live candidate is gated separately by [deployment preflight](FIREBASE_DEPLOYMENT.md).
+
 Use this checklist before presenting. A page rendering alone is not proof that a workflow works; verify data flow and record any limitation honestly. This checklist assumes the user's current Firebase no-Blaze constraint and must not require a billing upgrade.
 
 ## Local exam walkthrough (start here)

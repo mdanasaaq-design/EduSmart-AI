@@ -1,5 +1,7 @@
 # EduSmart AI — Bug and Improvement Backlog
 
+> Historic defect IDs and evidence remain below. The current deployment-access blocker is BUG-020. Platform features are tracked in the [feature register](FEATURE_REGISTER.csv) and [tasks](../tasks.md).
+
 **Last reviewed:** 2026-10-18  
 **Source baseline:** `main` at `facd992` for the audit findings  
 **Rule:** no item is closed until its fix is tested and the relevant acceptance evidence is recorded.
@@ -48,7 +50,7 @@ Statuses: **Confirmed** = supported directly by current source or run metadata; 
 - **Acceptance:** The demo has a tested, no-billing account setup path; no public role escalation is introduced; blocked callable flows are accurately labeled.
 
 ### BUG-005 — Live site may not match the latest GitHub source
-- **Status:** Needs live verification; historical release risk confirmed in project notes
+- **Status:** Older model confirmed live; candidate publication and post-release parity check pending
 - **Area:** Local Git state, Hosting release
 - **Impact:** The browser may still show an older landing page or older authentication code.
 - **Plan:** Inspect local status and diff first; preserve all local modifications; synchronize to intended `main`; confirm exact commit before any build/deploy; then verify live UI.
@@ -69,7 +71,7 @@ Statuses: **Confirmed** = supported directly by current source or run metadata; 
 - **Acceptance:** Admin, teacher and student can each sign in and land in the correct workspace with valid linked profile data.
 
 ### BUG-008 — Teacher access and academic record persistence have not been fully accepted
-- **Status:** Needs live/browser verification
+- **Status:** Core browser workflow verified locally with synthetic data; live acceptance pending
 - **Area:** Assignments, `teacherClassAccess`, enrollments, attendance, marks, predictions, recommendations
 - **Impact:** Rules may correctly deny data that the UI queries incorrectly, or a workflow may display data but fail on write.
 - **Plan:** Test one assigned teacher/class/subject with an active enrollment; test out-of-scope and withdrawn enrollment cases; verify create/update/read behavior.
@@ -167,13 +169,20 @@ Statuses: **Confirmed** = supported directly by current source or run metadata; 
 - **IDEA-006:** Add an explicit audit log for privileged changes if scope and available backend permit it.
 - **IDEA-007:** Add export/print-friendly reports only after core academic flows are stable.
 
-## Out of scope unless explicitly approved
+## BUG-020 — Firebase deployment identity lacks effective permissions
+
+- **Status:** Confirmed release blocker.
+- **Evidence:** Google issued a token, then Firebase project, Hosting and Firestore requests returned HTTP 403 in [preflight 53287671810](https://github.com/mdanasaaq-design/EduSmart-AI/actions/runs/53287671810).
+- **Acceptance:** Match the account receiving the grant against the repository credential without disclosing its identity in public logs. After permission verification succeeds, complete REL-02.
+- **Owner:** Firebase project IAM owner and release engineer.
+
+## Existing release exclusions
 
 - Moving to Firebase Blaze or adding billable infrastructure.
 - Public client-side assignment of admin/teacher roles.
 - Removing or weakening Firestore rules to make the demo pass.
 - Clearing Firestore/Auth data as a generic fix.
-- Introducing PostgreSQL, SQLAlchemy, custom JWT, FastAPI, microservices, parent portals, payments, payroll, chat, messaging or commercial SaaS features.
+- Expanding the existing release with parental portals, payments, payroll, messaging or infrastructure changes. The separate platform roadmap governs future delivery.
 
 ## Definition of done for each backlog item
 

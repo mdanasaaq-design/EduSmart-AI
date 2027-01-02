@@ -1,6 +1,7 @@
 # EduSmart AI — Architecture and Product Decisions
 
-**Last reviewed:** 2026-10-18  
+**Last reviewed:** 2027-01-02
+
 This document records constraints and decisions that future implementation work must preserve. Proposed decisions are labeled as recommendations until the owner confirms or implementation verifies them.
 
 ## DEC-001 — Keep the approved technology stack
@@ -22,7 +23,7 @@ This document records constraints and decisions that future implementation work 
 
 **Status:** Existing security policy; preserve  
 **Decision:** Admin and teacher roles must not be assigned by untrusted public form input. Account/profile creation must be performed by a trusted backend or by an authorized project owner through Firebase Console for manual demo setup.  
-**Student self-registration:** Current product docs describe administrator-managed student accounts. A current emulator test expects a student to create their own profile, contradicting the rules and product policy. **Recommended resolution:** retain administrator-managed provisioning and update the stale test to expect denial. Do not change the security policy just to make CI pass.
+**Student self-registration:** Current product docs describe administrator-managed student accounts. The historical emulator expectation was corrected to deny public self-creation. Preserve administrator-managed role assignment and the negative rules test.
 
 ## DEC-004 — Firestore Rules are the authorization boundary
 
@@ -77,6 +78,24 @@ This document records constraints and decisions that future implementation work 
 
 **Status:** Existing scope constraint  
 **Out of scope unless explicitly approved:** parent portal, payments/fees, payroll, SMS/WhatsApp notifications, chat, mobile application, SaaS billing, microservices and production-scale ML infrastructure.
+
+## DEC-013 — Plan a college-first institutional platform
+
+**Status:** Planning direction for review
+
+**Decision:** Add a phased expansion track and preserve DEC-012 for the existing mini-project release. Validate the school and vocational data boundaries through early synthetic prototypes. Deliver an admissions-to-transcript vertical slice first.
+
+## DEC-014 — Keep one portal with explicit record ownership
+
+**Status:** Proposed architecture
+
+**Decision:** Build canonical enrollment and registrar flows. Connect external providers through scoped interfaces where they already own funds, content, credentials or regulated transactions. Require reconciliation and portable export before replacing a tool.
+
+## DEC-015 — Gate database and provider changes
+
+**Status:** Proposed discovery task
+
+**Decision:** Compare the existing Firebase data path and a relational option with synthetic fixtures and measurable criteria. Any real-data migration, paid service or billing change needs a separate decision.
 
 ## How to change a decision
 

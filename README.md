@@ -2,13 +2,13 @@
 
 **AI-Powered Educational Institute Management System with Student Academic Risk Prediction**
 
-EduSmart AI is a college mini-project prototype that brings institute administration, academic records, and a demonstrative student academic-risk model into one React web application.
+EduSmart AI began as an institute management mini-project. Its existing React app supports role-based academic workflows and synthetic-data risk insights. The [platform plan](prd.md) proposes a shared system for schools, colleges, universities and training institutes, starting with one college department.
 
 - **Repository:** [mdanasaaq-design/EduSmart-AI](https://github.com/mdanasaaq-design/EduSmart-AI)
 - **Firebase project:** `edusmart-ai-c4692`
 - **Hosting URL:** [https://edusmart-ai-c4692.web.app](https://edusmart-ai-c4692.web.app)
-- **Status:** implementation and integration verification; not signed off as complete.
-- **Current audit:** [Repository Audit](docs/REPOSITORY_AUDIT.md)
+- **Existing release:** merged with local workflows verified. Firebase IAM blocks the current live release. [Status and evidence](docs/DEVELOPMENT_STATUS.md)
+- **Platform expansion:** planning phase. [Roadmap](docs/PHASED_ROADMAP.md) · [Gap register](docs/FEATURE_REGISTER.csv)
 
 ## Technology stack
 
@@ -27,7 +27,7 @@ EduSmart AI is a college mini-project prototype that brings institute administra
 - The numeric class mapping is consistent with the Low/Medium/High metadata and has deterministic Python/browser inference tests. The shipped model artifacts contain 40 trees and are byte-identical. On the synthetic holdout, scikit-learn probability averaging scores 86.25% and browser majority voting scores 87.08%; neither is real-world validation.
 - The academic-record screen requires an explicit missed-assessment count from 0–7 instead of guessing from saved marks. The model still uses synthetic training data and remains a demonstration-only, advisory feature.
 - Route-level lazy loading keeps the Firebase SDK out of the initial landing page bundle. The separate Firebase chunk still triggers Vite's size warning.
-- The most recent known Hosting release used a local checkout that had not successfully synchronized to the intended latest GitHub source. Current live/source parity is unverified.
+- The last check confirmed Hosting still served an older model. The current candidate is ready to deploy once the service account has effective permissions and preflight passes.
 
 ## Account and role workflow
 
@@ -51,7 +51,7 @@ The evaluation document distinguishes the 86.25% scikit-learn baseline from the 
 
 ## Run locally
 
-Requirements: Node.js 22 and npm. Use Java 21 for the Firebase emulators.
+Requirements: Node.js 22.12+ and npm. Use Java 21 for the Firebase emulators.
 
 ```bash
 cd frontend
@@ -86,6 +86,8 @@ Current target: `edusmart-ai-c4692`. Confirm the target before any authorized de
 
 ## Documentation index
 
+- [Global research](docs/RESEARCH.md)
+- [Platform security and operations](docs/SECURITY_AND_OPERATIONS.md)
 - [Repository Audit](docs/REPOSITORY_AUDIT.md)
 - [No-Billing Demo Setup](docs/FREE_PLAN_DEMO_SETUP.md)
 - [Bug and Improvement Backlog](docs/BUG_BACKLOG.md)

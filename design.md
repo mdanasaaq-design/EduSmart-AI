@@ -82,3 +82,19 @@ Charts should summarize persisted data and include meaningful labels. Empty data
 ## 9. Demonstration sequence
 
 Landing → Create Admin (first-time setup) → admin dashboard → create academic structure and managed users → assign teacher → record attendance/marks → generate prediction → review recommendation and analytics → sign in as linked student and confirm student-scoped data.
+
+## 10. Platform experience proposal
+
+Preserve the existing palette and core interaction language. Extend navigation based on the user’s active institution and role. Use an institution switcher only for people with multiple memberships, and show the current campus on scoped records and irreversible actions.
+
+| Workspace | Primary navigation and jobs |
+|---|---|
+| Applicant | Programs, application checklist, uploads, decision and enrollment status |
+| Registrar | Intake queue, enrollments, offerings, release approvals, transcripts and corrections |
+| Teacher | Timetable, classes, attendance, assignments, gradebook and support referrals |
+| Learner | Today, courses, submissions, released results, documents and requests |
+| Later specialist roles | Guardian inbox and consents, finance reconciliation, assessor evidence, counselor case queue |
+
+Move work across modules through a shared task inbox and links to the authoritative record. Display data origin, publication state and actionable errors. Distinguish pending, saved, published, failed and rolled-back states. Keep draft entries through retries. Use explicit warnings for grade publication, consent changes and record access.
+
+Prototype the registrar-to-teacher handoff, a restricted guardian consent flow and an employer evidence submission before building the corresponding UI. Validate focus order, keyboard use, understandable validation, zoom, mobile and screen-reader behavior. Support language and local formatting without changing record identity. [Acceptance plan](docs/ACCEPTANCE_TEST_PLAN.md)

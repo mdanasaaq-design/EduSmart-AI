@@ -1,5 +1,7 @@
 # EduSmart AI — No-Billing Demo Account Setup
 
+> Local rehearsal remains the tested exam path while deployment IAM is unresolved. For live acceptance create only approved disposable accounts, record synthetic dataset IDs, and clean up the test data and Auth users after checking roles.
+
 **Purpose:** Safely prepare a small exam/demo environment while the project remains on the current Firebase no-Blaze plan.  
 **Important:** This is a manual Firebase Console procedure, not a replacement implementation of automated account provisioning. Do not publish or weaken Firestore rules to make the manual setup work.
 
