@@ -56,3 +56,9 @@ See [Firebase deployment guide](../docs/FIREBASE_DEPLOYMENT.md) and [project con
 ## Prototype limitation
 
 The risk model is trained on synthetic data and is for demonstration only. Its output must not be treated as a validated real-world academic decision.
+
+## College pilot roster import
+
+In the administrator workspace, open **Students & Enrollments** and choose **Import a roster**. Download the template, choose an active year, class and section, and load a UTF-8 CSV with `admission_number`, `name` and optional `email`. One file supports up to 100 students for a single section. Review the preview and submit. Correct row errors before retrying.
+
+The batch creates academic records atomically. Matching profiles can be enrolled without changing their linked account. Existing matching enrollments are counted separately and conflicting placements require manual review. Configure student sign-in separately through an authorized account workflow. Rehearse with the local emulator and synthetic data while institutional approval and access controls are pending.
