@@ -13,6 +13,7 @@ from sklearn.metrics import accuracy_score, classification_report, confusion_mat
 from sklearn.model_selection import train_test_split
 
 FEATURES = ["attendance", "averageMarks", "recentTrend", "missedAssessments"]
+MODEL_VERSION = "edusmart-rf-v1"
 CLASSES = ["Low", "Medium", "High"]
 LABEL_TO_INDEX = {label: index for index, label in enumerate(CLASSES)}
 MODEL_CONFIG = {
@@ -85,6 +86,7 @@ def train_and_export(root=None):
     sklearn_predictions = model.predict(x_test)
 
     artifact = {
+        "version": MODEL_VERSION,
         "features": FEATURES,
         "classes": CLASSES,
         "trees": [tree_to_json(estimator) for estimator in model.estimators_],

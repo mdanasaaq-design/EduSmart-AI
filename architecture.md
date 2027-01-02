@@ -78,7 +78,7 @@ Academic relationship: Student → Enrollment → Academic Year / Class / Sectio
 ## 6. Academic-record and ML flow
 
 1. An authorized user records attendance and assessment marks.
-2. The application derives attendance percentage, average marks, recent trend, and missed-assessment count.
+2. The application averages saved attendance and marks for the selected student, enrollment and subject. It measures mark change from first to last saved mark and takes the missed-assessment count explicitly from the teacher or admin.
 3. The exported Random Forest model predicts Low, Medium, or High risk in the browser.
 4. The application persists the prediction and a separate rule-based recommendation.
 5. Analytics summarizes saved records.

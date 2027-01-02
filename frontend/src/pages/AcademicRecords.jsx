@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useState } from 'react'
-import { addDoc, collection, doc, getDocs, query, serverTimestamp, where, writeBatch } from 'firebase/firestore'
+import { useEffect, useRef, useState } from 'react'
+import { collection, doc, getDocs, query, serverTimestamp, setDoc, Timestamp, where, writeBatch } from 'firebase/firestore'
 import { ArrowLeft, Brain, Save, TrendingDown, TrendingUp } from 'lucide-react'
 import { db } from '../firebase'
 import { chunkArray } from '../utils/chunkArray'
 import { predict, validateModel } from '../ml/modelInference'
-import { parseMissedAssessments } from '../ml/predictionFeatures'
+import { parseMissedAssessments, summarizeSavedPerformance } from '../ml/predictionFeatures'
+import { loadTeacherHistory } from '../services/academicRecordService'
 
 function rows(snapshot) {
   return snapshot.docs.map(item => ({ id: item.id, ...item.data() }))
@@ -29,32 +30,45 @@ export default function AcademicRecords({ user, onBack }) {
   const [marks, setMarks] = useState([])
   const [attendance, setAttendance] = useState([])
   const [assignments, setAssignments] = useState([])
+  const [teacherHistory, setTeacherHistory] = useState(null)
+  const [historyRetry, setHistoryRetry] = useState(0)
   const [studentId, setStudentId] = useState('')
   const [enrollmentId, setEnrollmentId] = useState('')
   const [subjectId, setSubjectId] = useState('')
   const [att, setAtt] = useState('')
   const [mark, setMark] = useState('')
   const [missedAssessmentsInput, setMissedAssessmentsInput] = useState('')
-  const [model, setModel] = useState(null)
+  const [modelState, setModelState] = useState(null)
+  const [modelRetry, setModelRetry] = useState(0)
+  const [loadRetry, setLoadRetry] = useState(0)
+  const [loadError, setLoadError] = useState('')
   const [msg, setMsg] = useState('')
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
+  const pendingWrites = useRef(new Map())
+
+  useEffect(() => {
+    let cancelled = false
+    loadModel()
+      .then(model => { if (!cancelled) setModelState({ model }) })
+      .catch(error => { if (!cancelled) setModelState({ error: error.message || 'Unable to load the model.' }) })
+    return () => { cancelled = true }
+  }, [modelRetry])
 
   useEffect(() => {
     let cancelled = false
     async function load() {
       setLoading(true)
       setMsg('')
+      setLoadError('')
       try {
-        const modelPromise = loadModel()
         if (user?.role === 'admin') {
-          const [studentSnap, subjectSnap, enrollmentSnap, markSnap, attendanceSnap, loadedModel] = await Promise.all([
+          const [studentSnap, subjectSnap, enrollmentSnap, markSnap, attendanceSnap] = await Promise.all([
             getDocs(collection(db, 'students')),
             getDocs(collection(db, 'subjects')),
             getDocs(collection(db, 'enrollments')),
             getDocs(collection(db, 'marks')),
             getDocs(collection(db, 'attendance')),
-            modelPromise,
           ])
           if (cancelled) return
           setStudents(rows(studentSnap))
@@ -63,7 +77,6 @@ export default function AcademicRecords({ user, onBack }) {
           setMarks(rows(markSnap))
           setAttendance(rows(attendanceSnap))
           setAssignments([])
-          setModel(loadedModel)
           return
         }
 
@@ -72,7 +85,6 @@ export default function AcademicRecords({ user, onBack }) {
         const teacherAssignments = rows(assignmentSnap)
         const classIds = [...new Set(teacherAssignments.map(item => item.classId).filter(Boolean))]
         if (!classIds.length) {
-          const loadedModel = await modelPromise
           if (cancelled) return
           setAssignments([])
           setStudents([])
@@ -80,12 +92,12 @@ export default function AcademicRecords({ user, onBack }) {
           setEnrollments([])
           setMarks([])
           setAttendance([])
-          setModel(loadedModel)
           setMsg('No classes are assigned to your teacher account yet. Ask the administrator to assign a class and subject.')
           return
         }
-        const classIdBatches = chunkArray(classIds, 30)
-        const [studentSnaps, enrollmentSnaps, subjectSnap, loadedModel] = await Promise.all([
+        // Rules check one class-access document per class plus the caller's profile.
+        const classIdBatches = chunkArray(classIds, 9)
+        const [studentSnaps, enrollmentSnaps, subjectSnap] = await Promise.all([
           Promise.all(classIdBatches.map(batch => getDocs(query(
             collection(db, 'students'), where('currentClassId', 'in', batch),
           )))),
@@ -93,58 +105,83 @@ export default function AcademicRecords({ user, onBack }) {
             collection(db, 'enrollments'), where('classId', 'in', batch),
           )))),
           getDocs(collection(db, 'subjects')),
-          modelPromise,
         ])
-        const recordResults = await Promise.all(teacherAssignments.map(async assignment => {
-          const constraints = [where('classId', '==', assignment.classId), where('subjectId', '==', assignment.subjectId)]
-          const [marksSnap, attendanceSnap] = await Promise.all([
-            getDocs(query(collection(db, 'marks'), ...constraints)),
-            getDocs(query(collection(db, 'attendance'), ...constraints)),
-          ])
-          return { marks: rows(marksSnap), attendance: rows(attendanceSnap) }
-        }))
         if (cancelled) return
         setAssignments(teacherAssignments)
         setStudents(uniqueRows(studentSnaps.flatMap(snapshot => rows(snapshot))))
         setEnrollments(uniqueRows(enrollmentSnaps.flatMap(snapshot => rows(snapshot))))
         setSubjects(rows(subjectSnap))
-        setMarks(uniqueRows(recordResults.flatMap(item => item.marks)))
-        setAttendance(uniqueRows(recordResults.flatMap(item => item.attendance)))
-        setModel(loadedModel)
       } catch (error) {
-        if (!cancelled) setMsg(error.message || 'Unable to load academic records. Check role access and Firebase deployment.')
+        if (!cancelled) setLoadError(error.message || 'Unable to load academic records. Check role access and Firebase deployment.')
       } finally {
         if (!cancelled) setLoading(false)
       }
     }
     void load()
     return () => { cancelled = true }
-  }, [user?.uid, user?.role])
+  }, [user?.uid, user?.role, loadRetry])
 
-  const allowedSubjectIds = useMemo(() => new Set(assignments.map(item => item.subjectId)), [assignments])
-  const visibleSubjects = user?.role === 'admin' ? subjects : subjects.filter(item => allowedSubjectIds.has(item.id))
+  useEffect(() => {
+    if (loading || user?.role !== 'teacher' || !studentId) return
+    let cancelled = false
+    loadTeacherHistory(db, studentId, enrollments, assignments)
+      .then(history => {
+        if (!cancelled) setTeacherHistory({ studentId, ...history })
+      })
+      .catch(error => {
+        if (!cancelled) setTeacherHistory({
+          studentId,
+          marks: [],
+          attendance: [],
+          error: error.message || 'Unable to load academic history.',
+        })
+      })
+    return () => { cancelled = true }
+  }, [user?.uid, user?.role, loading, studentId, enrollments, assignments, historyRetry])
+
   const student = students.find(item => item.id === studentId)
   const enrollment = enrollments.find(item => item.id === enrollmentId && item.studentId === studentId && item.status === 'Active')
-  const studentMarks = useMemo(() => marks.filter(item => item.studentId === studentId), [marks, studentId])
-  const studentAttendance = useMemo(() => attendance.filter(item => item.studentId === studentId), [attendance, studentId])
-  const avgMarks = studentMarks.length
-    ? (studentMarks.reduce((sum, item) => sum + Number(item.value || 0), 0) + (mark === '' ? 0 : Number(mark))) / (studentMarks.length + (mark !== '' ? 1 : 0))
-    : Number(mark || 0)
-  const avgAttendance = studentAttendance.length
-    ? (studentAttendance.reduce((sum, item) => sum + Number(item.value || 0), 0) + (att === '' ? 0 : Number(att))) / (studentAttendance.length + (att !== '' ? 1 : 0))
-    : Number(att || 0)
-  const ordered = [...studentMarks].sort((a, b) => (a.createdAt?.seconds || 0) - (b.createdAt?.seconds || 0))
-  const trend = ordered.length > 1 ? Number(ordered.at(-1).value) - Number(ordered[0].value) : 0
+  const isTeacher = user?.role === 'teacher'
+  const visibleSubjects = isTeacher
+    ? subjects.filter(subject => assignments.some(item => item.classId === enrollment?.classId && item.subjectId === subject.id))
+    : subjects
+  const subject = visibleSubjects.find(item => item.id === subjectId)
+  const scope = student && enrollment && subject ? {
+    studentId,
+    studentUserId: student.userId || '',
+    classId: enrollment.classId,
+    academicYearId: enrollment.academicYearId,
+    subjectId,
+  } : null
+  const selectedHistory = teacherHistory?.studentId === studentId ? teacherHistory : null
+  const historyLoading = isTeacher && Boolean(studentId) && !selectedHistory
+  const historyError = isTeacher ? selectedHistory?.error : ''
+  const performance = scope ? summarizeSavedPerformance(
+    isTeacher ? selectedHistory?.marks ?? [] : marks,
+    isTeacher ? selectedHistory?.attendance ?? [] : attendance,
+    scope,
+  ) : null
   const missed = parseMissedAssessments(missedAssessmentsInput)
-  const hasAttendance = studentAttendance.length > 0 || att !== ''
-  const hasMarks = studentMarks.length > 0 || mark !== ''
-  const hasMissedAssessments = missed !== null
-  const prediction = model && studentId && hasAttendance && hasMarks && hasMissedAssessments
-    ? predict(model, [avgAttendance, avgMarks, trend, missed])
+  const model = modelState?.model
+  const features = performance && performance.attendance !== null && performance.averageMarks !== null && missed !== null
+    ? { ...performance, missedAssessments: missed }
     : null
+  const prediction = model && features && !historyLoading && !historyError && !loadError
+    ? predict(model, [features.attendance, features.averageMarks, features.recentTrend, features.missedAssessments])
+    : null
+  const formDisabled = saving || loading || Boolean(loadError)
+  const recordDisabled = formDisabled || !scope || historyLoading || Boolean(historyError)
+
+  function pendingWriteRef(type, key) {
+    const pending = pendingWrites.current.get(type)
+    if (pending?.key === key) return pending.ref
+    const ref = doc(collection(db, type))
+    pendingWrites.current.set(type, { key, ref })
+    return ref
+  }
 
   const save = async (type, value) => {
-    if (!student || !subjectId || !enrollment) return setMsg('Select an enrolled student, choose a subject, and select an active enrollment.')
+    if (!scope) return setMsg('Select an enrolled student, choose a subject, and select an active enrollment.')
     if (user?.role === 'teacher' && !assignments.some(item => item.classId === enrollment.classId && item.subjectId === subjectId)) {
       return setMsg('Your teacher account is not assigned to this class and subject.')
     }
@@ -154,7 +191,6 @@ export default function AcademicRecords({ user, onBack }) {
     setSaving(true)
     setMsg('')
     try {
-      const subject = visibleSubjects.find(item => item.id === subjectId)
       const record = {
         studentId,
         studentUserId: student.userId || '',
@@ -169,13 +205,21 @@ export default function AcademicRecords({ user, onBack }) {
         recordedBy: user?.uid || '',
         createdAt: serverTimestamp(),
       }
-      const ref = await addDoc(collection(db, type), record)
-      const optimistic = { ...record, id: ref.id, createdAt: { seconds: Date.now() / 1000 } }
+      const key = JSON.stringify([user.uid, studentId, record.studentUserId, enrollment.id, subjectId, numericValue])
+      const ref = pendingWriteRef(type, key)
+      await setDoc(ref, record)
+      pendingWrites.current.delete(type)
+      const saved = { ...record, id: ref.id, createdAt: Timestamp.now() }
+      if (isTeacher) {
+        setTeacherHistory(current => current?.studentId === studentId
+          ? { ...current, [type]: [...current[type], saved] }
+          : current)
+      }
       if (type === 'marks') {
-        setMarks(current => [...current, optimistic])
+        if (!isTeacher) setMarks(current => [...current, saved])
         setMark('')
       } else {
-        setAttendance(current => [...current, optimistic])
+        if (!isTeacher) setAttendance(current => [...current, saved])
         setAtt('')
       }
       setMsg(type === 'marks' ? 'Marks saved.' : 'Attendance saved.')
@@ -211,25 +255,29 @@ export default function AcademicRecords({ user, onBack }) {
         createdAt: serverTimestamp(),
         generatedBy: user?.uid || '',
       }
+      const key = JSON.stringify([user.uid, studentId, common.studentUserId, enrollment.id, subjectId, features,
+        prediction.label, prediction.confidence])
+      const predictionRef = pendingWriteRef('predictions', key)
       const batch = writeBatch(db)
-      batch.set(doc(collection(db, 'predictions')), {
+      batch.set(predictionRef, {
         ...common,
         riskLevel: prediction.label,
         confidence: prediction.confidence,
-        features: {
-          attendance: Number(avgAttendance.toFixed(2)),
-          averageMarks: Number(avgMarks.toFixed(2)),
-          recentTrend: Number(trend.toFixed(2)),
-          missedAssessments: missed,
-        },
+        features,
         model: 'Random Forest',
+        modelVersion: model.version ?? null,
+        className: enrollment.className || '',
+        academicYearName: enrollment.academicYearName || '',
+        subjectName: subject.name || '',
       })
-      batch.set(doc(collection(db, 'recommendations')), {
+      batch.set(doc(db, 'recommendations', predictionRef.id), {
         ...common,
+        predictionId: predictionRef.id,
         riskLevel: prediction.label,
         text: recommendation,
       })
       await batch.commit()
+      pendingWrites.current.delete('predictions')
       setMsg('AI prediction and recommendation saved.')
     } catch (error) {
       setMsg(error.message || 'Unable to save the prediction.')
@@ -247,44 +295,61 @@ export default function AcademicRecords({ user, onBack }) {
         </div>
       </nav>
       <section className="mx-auto max-w-7xl p-6">
-        {loading && <p role="status" className="mb-5 rounded-lg border border-slate-700 bg-slate-900 p-3 text-sm text-slate-300">Loading student records, enrollments and the AI model…</p>}
+        {loading && <p role="status" className="mb-5 rounded-lg border border-slate-700 bg-slate-900 p-3 text-sm text-slate-300">Loading students and enrollments…</p>}
+        {loadError && <div className="mb-5 rounded-lg border border-slate-700 p-3">
+          <p role="alert">{loadError}</p>
+          <button type="button" className="mt-2 underline" onClick={() => { setTeacherHistory(null); setLoadRetry(count => count + 1) }}>Retry academic records</button>
+        </div>}
+        {!loading && !loadError && !students.length && !msg && <p role="status" className="mb-5">No student is available in this workspace.</p>}
         {msg && <p role={loading ? 'status' : 'alert'} className="mb-5 rounded-lg bg-slate-900 p-3 text-sm text-slate-300">{msg}</p>}
         <div className="grid gap-6 lg:grid-cols-3">
           <div className="rounded-2xl border border-slate-800 bg-slate-900 p-5 lg:col-span-2">
             <h2 className="mb-5 font-semibold">Record student performance</h2>
-            <select value={studentId} onChange={event => { setStudentId(event.target.value); setEnrollmentId(''); setAtt(''); setMark(''); setMissedAssessmentsInput(''); setMsg('') }} className="mb-3 w-full rounded-lg bg-slate-950 p-3">
+            <select value={studentId} aria-label="Student" disabled={formDisabled} onChange={event => { setStudentId(event.target.value); setTeacherHistory(null); setEnrollmentId(''); setSubjectId(''); setAtt(''); setMark(''); setMissedAssessmentsInput(''); setMsg('') }} className="mb-3 w-full rounded-lg bg-slate-950 p-3">
               <option value="">Select student</option>
               {students.map(item => <option key={item.id} value={item.id}>{item.name} · {item.admissionNumber || item.rollNo || ''}</option>)}
             </select>
-            <select value={enrollmentId} onChange={event => setEnrollmentId(event.target.value)} disabled={!studentId} className="mb-3 w-full rounded-lg bg-slate-950 p-3">
+            <select value={enrollmentId} onChange={event => { setEnrollmentId(event.target.value); setSubjectId(''); setAtt(''); setMark(''); setMissedAssessmentsInput(''); setMsg('') }} aria-label="Active enrollment" disabled={!studentId || formDisabled} className="mb-3 w-full rounded-lg bg-slate-950 p-3">
               <option value="">Select active enrollment</option>
               {enrollments.filter(item => item.studentId === studentId && item.status === 'Active').map(item => <option key={item.id} value={item.id}>{item.className || 'Class'} · {item.sectionName || 'Section'} · {item.academicYearName || 'Academic year'}</option>)}
             </select>
-            <select value={subjectId} onChange={event => setSubjectId(event.target.value)} className="mb-5 w-full rounded-lg bg-slate-950 p-3">
+            <select value={subjectId} aria-label="Subject" disabled={!enrollment || formDisabled} onChange={event => { setSubjectId(event.target.value); setAtt(''); setMark(''); setMissedAssessmentsInput(''); setMsg('') }} className="mb-5 w-full rounded-lg bg-slate-950 p-3">
               <option value="">Select subject</option>
               {visibleSubjects.map(item => <option key={item.id} value={item.id}>{item.name} · {item.code || ''}</option>)}
             </select>
             <div className="grid gap-4 sm:grid-cols-2">
-              <ValueCard title="Attendance %" value={att} setValue={setAtt} onSave={() => void save('attendance', att)} saving={saving} />
-              <ValueCard title="Marks %" value={mark} setValue={setMark} onSave={() => void save('marks', mark)} saving={saving} />
+              <ValueCard title="Attendance %" value={att} setValue={setAtt} onSave={() => void save('attendance', att)} saving={saving} disabled={recordDisabled} />
+              <ValueCard title="Marks %" value={mark} setValue={setMark} onSave={() => void save('marks', mark)} saving={saving} disabled={recordDisabled} />
             </div>
           </div>
           <div className="rounded-2xl border border-slate-800 bg-slate-900 p-6">
             <div className="flex items-center gap-2 text-emerald-400"><Brain/><h2 className="font-semibold">AI Risk Prediction</h2></div>
-            {studentId ? <>
-              <p className="mt-5 text-center text-sm text-slate-400">{student?.name}</p>
+            {historyLoading && <p role="status" className="mt-4 text-sm text-slate-300">Loading this student's academic history…</p>}
+            {historyError && <div className="mt-4 text-sm text-slate-300">
+              <p role="alert">Academic history could not be loaded. {historyError}</p>
+              <button type="button" className="mt-2 underline" onClick={() => { setTeacherHistory(null); setHistoryRetry(count => count + 1) }}>Retry history</button>
+            </div>}
+            {!modelState && <p role="status" className="mt-4 text-sm">Loading the demo model…</p>}
+            {modelState?.error && <div className="mt-4 text-sm">
+              <p role="alert">{modelState.error}</p>
+              <button type="button" className="mt-2 underline" onClick={() => { setModelState(null); setModelRetry(count => count + 1) }}>Retry model</button>
+            </div>}
+            {scope ? <>
+              <p className="mt-4 text-sm font-medium">{student.name} · {subject.name}</p>
+              <p className="mt-1 text-sm text-slate-400">{enrollment.className || enrollment.classId} · {enrollment.academicYearName || enrollment.academicYearId}</p>
               <label className="mt-4 block text-sm text-slate-400">Missed assessments (0–7)
-                <input aria-label="Missed assessments" type="number" min="0" max="7" step="1" inputMode="numeric" value={missedAssessmentsInput} onChange={event => setMissedAssessmentsInput(event.target.value)} className="mt-2 w-full rounded-lg bg-slate-950 p-3 text-white" />
-                <span className="mt-1 block text-xs text-slate-500">Enter the actual count for the period; it is not inferred from the number of marks saved.</span>
+                <input aria-label="Missed assessments" type="number" min="0" max="7" step="1" inputMode="numeric" disabled={saving} value={missedAssessmentsInput} onChange={event => setMissedAssessmentsInput(event.target.value)} className="mt-2 w-full rounded-lg bg-slate-950 p-3 text-white" />
               </label>
-              <p className="mt-4 text-center text-4xl font-bold">{prediction?.label || '—'}</p>
+              <p className="mt-2 text-sm text-slate-400">The model uses saved marks and attendance for this subject and enrollment.</p>
+              {!prediction && !historyLoading && !historyError && <p className="mt-3 text-sm">Save at least one mark and attendance record, then enter the missed-assessment count for this academic period.</p>}
               {prediction && <>
-                <p className="mt-2 text-center text-xs text-slate-500">Model vote share: {prediction.confidence}% (not calibrated probability)</p>
-                <div className="mt-6 space-y-3 text-sm"><p>Attendance <b>{avgAttendance.toFixed(1)}%</b></p><p>Average marks <b>{avgMarks.toFixed(1)}%</b></p><p className="flex items-center gap-2">Recent trend <b>{trend > 0 ? '+' : ''}{trend.toFixed(1)}%</b>{trend > 0 ? <TrendingUp size={16}/> : trend < 0 ? <TrendingDown size={16}/> : null}</p><p>Missed assessments <b>{missed}</b></p></div>
+                <p className="mt-4 text-center text-4xl font-bold">{prediction.label}</p>
+                <p className="mt-2 text-center text-sm text-slate-400">Model vote share: {prediction.confidence}%. Advisory demo result.</p>
+                <div className="mt-6 space-y-3 text-sm"><p>Attendance <b>{features.attendance.toFixed(1)}%</b></p><p>Average marks <b>{features.averageMarks.toFixed(1)}%</b></p><p className="flex items-center gap-2">Mark change <b>{features.recentTrend > 0 ? '+' : ''}{features.recentTrend.toFixed(1)} pts</b>{features.recentTrend > 0 ? <TrendingUp size={16}/> : features.recentTrend < 0 ? <TrendingDown size={16}/> : null}</p><p>Missed assessments <b>{missed}</b></p></div>
                 <p className="mt-5 text-sm text-slate-400">{prediction.label === 'High' ? 'Improve attendance, review weak subjects and seek academic support.' : prediction.label === 'Medium' ? 'Monitor attendance and upcoming assessments closely.' : 'Current academic indicators are comparatively stable.'}</p>
-                <button onClick={() => void savePrediction()} disabled={saving} className="mt-5 w-full rounded-lg bg-emerald-500 py-2.5 font-semibold text-slate-950 disabled:opacity-50">{saving ? 'Saving…' : 'Save AI Prediction'}</button>
+                <button onClick={() => void savePrediction()} disabled={recordDisabled} className="mt-5 w-full rounded-lg bg-emerald-500 py-2.5 font-semibold text-slate-950 disabled:opacity-50">{saving ? 'Saving…' : 'Save AI Prediction'}</button>
               </>}
-            </> : <p className="mt-8 text-sm text-slate-500">Select a student to calculate risk.</p>}
+            </> : <p className="mt-5 text-sm text-slate-400">Choose a student, active enrollment, and subject.</p>}
           </div>
         </div>
         <p className="mt-5 text-xs text-slate-500">Predictions use a synthetic-data demo model and are advisory only. Records can be entered only for the role's permitted class/subject scope.</p>
@@ -293,6 +358,6 @@ export default function AcademicRecords({ user, onBack }) {
   )
 }
 
-function ValueCard({ title, value, setValue, onSave, saving }) {
-  return <div className="rounded-xl border border-slate-800 p-4"><p className="mb-2 text-sm text-slate-400">{title}</p><input aria-label={title} type="number" min="0" max="100" step="0.1" value={value} onChange={event => setValue(event.target.value)} className="mb-3 w-full rounded-lg bg-slate-950 p-3"/><button onClick={onSave} disabled={saving} className="inline-flex w-full justify-center gap-2 rounded-lg bg-emerald-500 p-2.5 font-semibold text-slate-950 disabled:opacity-50"><Save size={16}/>Save</button></div>
+function ValueCard({ title, value, setValue, onSave, saving, disabled }) {
+  return <div className="rounded-xl border border-slate-800 p-4"><p className="mb-2 text-sm text-slate-400">{title}</p><input aria-label={title} type="number" min="0" max="100" step="0.1" value={value} onChange={event => setValue(event.target.value)} disabled={saving || disabled} className="mb-3 w-full rounded-lg bg-slate-950 p-3"/><button onClick={onSave} disabled={saving || disabled} className="inline-flex w-full justify-center gap-2 rounded-lg bg-emerald-500 p-2.5 font-semibold text-slate-950 disabled:opacity-50"><Save size={16}/>Save</button></div>
 }

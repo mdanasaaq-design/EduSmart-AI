@@ -10,6 +10,7 @@ from train_model import (
     CLASSES,
     LABEL_TO_INDEX,
     MODEL_CONFIG,
+    MODEL_VERSION,
     load_demo_data,
     predict_exported_model,
     predict_exported_tree,
@@ -43,6 +44,7 @@ class RiskModelContractTests(unittest.TestCase):
             model, artifact, x_test, y_test, _ = train_and_export(root=temp_dir)
             self.assertEqual(len(artifact["trees"]), MODEL_CONFIG["n_estimators"])
             self.assertEqual(artifact["classes"], CLASSES)
+            self.assertEqual(artifact["version"], MODEL_VERSION)
 
             ml_artifact = Path(temp_dir) / "ml" / "model.json"
             frontend_artifact = Path(temp_dir) / "frontend" / "public" / "model.json"

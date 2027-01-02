@@ -1,4 +1,5 @@
 /* global process */
+import assert from 'node:assert/strict'
 import { after, before, beforeEach, test } from 'node:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -7,7 +8,10 @@ import {
   assertSucceeds,
   initializeTestEnvironment,
 } from '@firebase/rules-unit-testing'
-import { doc, getDoc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore'
+import { collection, doc, getDoc, getDocs, query, serverTimestamp, setDoc, updateDoc, where } from 'firebase/firestore'
+import { loadTeacherHistory, queryEnrollmentRecords } from '../src/services/academicRecordService.js'
+import { removeTeacherAssignment, saveTeacherAssignment } from '../src/services/teacherAssignmentService.js'
+import { updateDemoData } from '../src/services/demoDataService.js'
 
 const projectId = 'demo-edusmart-ai'
 let testEnv
@@ -227,4 +231,113 @@ test('teachers cannot create or modify teacher class-access records', async () =
 test('an administrator cannot demote their own administrator profile', async () => {
   const db = testEnv.authenticatedContext('admin-1').firestore()
   await assertFails(updateDoc(doc(db, 'users', 'admin-1'), { role: 'student' }))
+})
+
+const assignedEnrollment = {
+  id: 'student-2__class-1__year-1',
+  studentId: 'student-2',
+  studentUserId: 'student-2',
+  classId: 'class-1',
+  academicYearId: 'year-1',
+  status: 'Active',
+}
+
+test('teacher screen loads marks and attendance using the assigned enrollment scope', async () => {
+  const teacher = testEnv.authenticatedContext('teacher-1').firestore()
+  const admin = testEnv.authenticatedContext('admin-1').firestore()
+  const attendance = doc(teacher, 'attendance', 'attendance-assigned')
+  const recordScope = {
+    classId: assignedEnrollment.classId, studentId: assignedEnrollment.studentId,
+    studentUserId: assignedEnrollment.studentUserId, academicYearId: assignedEnrollment.academicYearId,
+  }
+  await assertSucceeds(setDoc(attendance, { ...recordScope, subjectId: 'subject-1', value: 95 }))
+  await assertSucceeds(setDoc(doc(admin, 'marks', 'unassigned-subject'), {
+    ...recordScope, subjectId: 'subject-2', value: 12,
+  }))
+  const enrollments = [assignedEnrollment, {
+    ...assignedEnrollment,
+    id: 'student-2__class-1__year-old',
+    academicYearId: 'year-old',
+    status: 'Withdrawn',
+  }]
+  const assignments = [{ classId: 'class-1', subjectId: 'subject-1' }]
+  const history = await loadTeacherHistory(teacher, 'student-2', enrollments, assignments)
+  assert.deepEqual(history.marks.map(record => record.id), ['mark-assigned'])
+  assert.deepEqual(history.attendance.map(record => record.id), ['attendance-assigned'])
+
+  const student = testEnv.authenticatedContext('student-2').firestore()
+  const otherStudent = testEnv.authenticatedContext('student-1').firestore()
+  await assertSucceeds(getDoc(doc(student, 'attendance', attendance.id)))
+  await assertFails(getDoc(doc(otherStudent, 'attendance', attendance.id)))
+
+  await assertFails(getDocs(queryEnrollmentRecords(teacher, 'marks', assignedEnrollment, 'subject-2')))
+  await assertFails(getDocs(query(collection(teacher, 'marks'), where('classId', '==', 'class-1'), where('subjectId', '==', 'subject-1'))))
+})
+
+test('teacher records remain readable after completion, with edits and retries requiring an active enrollment', async () => {
+  const admin = testEnv.authenticatedContext('admin-1').firestore()
+  const teacher = testEnv.authenticatedContext('teacher-1').firestore()
+  const enrollment = doc(admin, 'enrollments', assignedEnrollment.id)
+  const mark = doc(teacher, 'marks', 'mark-assigned')
+  await updateDoc(enrollment, { status: 'Completed' })
+  await assertSucceeds(getDocs(queryEnrollmentRecords(teacher, 'marks', assignedEnrollment, 'subject-1')))
+  await assertFails(updateDoc(mark, { value: 80 }))
+  await updateDoc(enrollment, { status: 'Withdrawn' })
+  await assertFails(getDocs(queryEnrollmentRecords(teacher, 'marks', assignedEnrollment, 'subject-1')))
+  const retryMark = doc(teacher, 'marks', 'retried-mark')
+  await assertFails(setDoc(retryMark, {
+    studentId: 'student-2', studentUserId: 'student-2',
+    classId: 'class-1', academicYearId: 'year-1', subjectId: 'subject-1', value: 80,
+  }))
+  await updateDoc(enrollment, { status: 'Active' })
+  await assertSucceeds(setDoc(retryMark, {
+    studentId: 'student-2', studentUserId: 'student-2',
+    classId: 'class-1', academicYearId: 'year-1', subjectId: 'subject-1', value: 80,
+  }))
+  const result = await getDocs(queryEnrollmentRecords(teacher, 'marks', assignedEnrollment, 'subject-1'))
+  assert.equal(result.docs.filter(item => item.id === retryMark.id).length, 1)
+})
+
+test('removing one subject preserves class access and concurrent removals revoke the last access', async () => {
+  const admin = testEnv.authenticatedContext('admin-1').firestore()
+  const teacher = { userId: 'teacher-1', id: 'teacher-record-1', name: 'Teacher' }
+  const academicClass = { id: 'class-1', name: 'Class 1' }
+  const accessRef = doc(admin, 'teacherClassAccess', 'teacher-1__class-1')
+  const assignment = subjectId => ({
+    teacherUserId: teacher.userId, classId: academicClass.id, id: 'teacher-1__' + subjectId + '__class-1',
+  })
+  await saveTeacherAssignment(admin, teacher, { id: 'subject-2', name: 'Subject 2' }, academicClass)
+  await removeTeacherAssignment(admin, assignment('subject-1'))
+  assert.ok((await getDoc(accessRef)).exists())
+  await saveTeacherAssignment(admin, teacher, { id: 'subject-3', name: 'Subject 3' }, academicClass)
+  await Promise.all([
+    removeTeacherAssignment(admin, assignment('subject-2')),
+    removeTeacherAssignment(admin, assignment('subject-3')),
+  ])
+  assert.equal((await getDoc(accessRef)).exists(), false)
+})
+
+test('demo seed and cleanup are repeatable, preserve edits, and leave untagged documents alone', async () => {
+  const admin = testEnv.authenticatedContext('admin-1').firestore()
+  const documents = [
+    { collection: 'branches', id: 'demo-one', data: { name: 'Synthetic one', demoData: true } },
+    { collection: 'branches', id: 'demo-two', data: { name: 'Synthetic two', demoData: true } },
+  ]
+  const first = doc(admin, 'branches', 'demo-one')
+  const second = doc(admin, 'branches', 'demo-two')
+  await setDoc(second, { name: 'Existing record' })
+  await assert.rejects(updateDemoData(admin, documents, 'seed'), /Safety stop/)
+  assert.equal((await getDoc(first)).exists(), false)
+  assert.equal(await updateDemoData(admin, documents, 'remove'), 0)
+  const seedCounts = await Promise.all([
+    updateDemoData(admin, documents.slice(0, 1), 'seed'),
+    updateDemoData(admin, documents.slice(0, 1), 'seed'),
+  ])
+  assert.equal(seedCounts[0] + seedCounts[1], 1)
+  await updateDoc(first, { name: 'Edited demo record' })
+  assert.equal(await updateDemoData(admin, documents.slice(0, 1), 'seed'), 0)
+  assert.equal((await getDoc(first)).get('name'), 'Edited demo record')
+  assert.equal(await updateDemoData(admin, documents, 'remove'), 1)
+  assert.equal(await updateDemoData(admin, documents, 'remove'), 0)
+  assert.equal((await getDoc(second)).get('name'), 'Existing record')
 })

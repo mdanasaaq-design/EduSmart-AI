@@ -2,6 +2,15 @@
 
 Use this checklist before presenting. A page rendering alone is not proof that a workflow works; verify data flow and record any limitation honestly. This checklist assumes the user's current Firebase no-Blaze constraint and must not require a billing upgrade.
 
+## Local exam walkthrough (start here)
+
+1. Use the [local emulator setup](FREE_PLAN_DEMO_SETUP.md#local-emulator-rehearsal). Start the emulators, run `npm run seed:exam` and start the web app with the local emulator flag.
+2. Sign in as Demo Administrator. Assign Demo Teacher to Engineering Mathematics in CSE Year 2.
+3. Sign in as Demo Teacher. Open **Attendance & Marks**, choose Demo Student, the active 2026–2027 enrollment and Engineering Mathematics. Save 91% attendance and 84% marks. Reload, return to the same selection and enter 1 missed assessment. Save the advisory result.
+4. Sign in as Demo Student. Confirm the saved values, subject, academic period and recommendation. Sign in as Second Demo Student and confirm their workspace has no such insight.
+5. Return to the administrator's Analytics. Confirm the Low, Medium and High counts sum to the saved prediction count. The counts refer to predictions and can include repeat reviews of the same student.
+6. Explain that the forest was trained on synthetic examples and its vote share measures agreement among trees. Keep the report and slides available as a fallback. Once dependencies and emulator binaries are cached, the rehearsal uses loopback services.
+
 ## 1. Repository and build readiness
 
 - [ ] Inspect local `git status --short` and `git log -1 --oneline`.
@@ -12,7 +21,7 @@ Use this checklist before presenting. A page rendering alone is not proof that a
 - [ ] Confirm the production build passes.
 - [ ] Record the exact commit tested.
 
-**Current status:** Full CI run [39117547050](https://github.com/mdanasaaq-design/EduSmart-AI/actions/runs/39117547050) passed 18 Firestore tests, 4 Python ML tests, 7 browser/helper tests (including vote-share rounding and teacher class-query batching), ESLint and production build. Both shipped model files contain 40 trees and are reproducible from the pinned training script. Manual Firebase Console setup and live role workflows still need verification.
+**Current evidence:** See [Development Status](DEVELOPMENT_STATUS.md) and the [candidate checks](https://github.com/mdanasaaq-design/EduSmart-AI/pull/2/checks). Manual Firebase Console setup and live role workflows have separate release checks.
 
 ## 2. Firebase prerequisites — no-billing path
 

@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import { collection, doc, getDoc, writeBatch } from 'firebase/firestore'
 import { AlertTriangle, Database, RefreshCw, Trash2 } from 'lucide-react'
 import { db } from '../firebase'
+import { updateDemoData } from '../services/demoDataService'
 
 const DEMO = 'edusmart_demo_'
 const teacherUid = 'edusmart_demo_auth_uid_not_real'
@@ -168,51 +168,20 @@ export default function DemoDataTools() {
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
 
-  async function seed() {
-    if (!window.confirm('Add clearly labelled synthetic demo records to Firebase project edusmart-ai-c4692? Existing records will not be overwritten. No Authentication accounts or user profiles will be created.')) return
+  async function changeDemoData(action) {
+    const seeding = action === 'seed'
+    const confirmation = seeding
+      ? 'Add missing synthetic records to the local Firebase emulator? Existing records and accounts are preserved.'
+      : 'Remove tagged synthetic records from the local Firebase emulator?'
+    if (!window.confirm(confirmation)) return
     setBusy(true)
     setMessage('')
     setError('')
     try {
-      const docs = buildDemoDocuments()
-      const existing = await Promise.all(docs.map(async item => {
-        const snapshot = await getDoc(doc(db, item.collection, item.id))
-        return snapshot.exists() ? { item, data: snapshot.data() } : null
-      }))
-      const conflict = existing.find(row => row && row.data.demoData !== true)
-      if (conflict) throw new Error(`Safety stop: ${conflict.item.collection}/${conflict.item.id} already exists and is not tagged as demo data. No records were written.`)
-      const batch = writeBatch(db)
-      docs.forEach(item => batch.set(doc(db, item.collection, item.id), item.data))
-      await batch.commit()
-      setMessage(`Loaded ${docs.length} synthetic demo records across academic setup, students, attendance, marks, assignments and risk insights. Reload the dashboard to refresh its totals.`)
-    } catch (e) {
-      setError(e.message || 'Demo data could not be loaded. No success was confirmed.')
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  async function remove() {
-    if (!window.confirm('Remove only EduSmart demo records tagged demoData=true from the connected Firebase project? Real records and Authentication accounts are not targeted.')) return
-    setBusy(true)
-    setMessage('')
-    setError('')
-    try {
-      const docs = buildDemoDocuments()
-      const existing = await Promise.all(docs.map(async item => {
-        const ref = doc(db, item.collection, item.id)
-        const snapshot = await getDoc(ref)
-        return snapshot.exists() && snapshot.data().demoData === true ? ref : null
-      }))
-      const refs = existing.filter(Boolean)
-      for (let start = 0; start < refs.length; start += 450) {
-        const batch = writeBatch(db)
-        refs.slice(start, start + 450).forEach(ref => batch.delete(ref))
-        await batch.commit()
-      }
-      setMessage(`Removed ${refs.length} tagged demo records. Real records were left untouched.`)
-    } catch (e) {
-      setError(e.message || 'Demo cleanup could not be completed.')
+      const changed = await updateDemoData(db, buildDemoDocuments(), action)
+      setMessage((seeding ? 'Added ' : 'Removed ') + changed + ' synthetic records. Reload the dashboard to refresh its totals.')
+    } catch (error) {
+      setError(error.message || 'Demo data could not be updated.')
     } finally {
       setBusy(false)
     }
@@ -228,10 +197,10 @@ export default function DemoDataTools() {
         </div>
       </div>
       <div className="mt-4 flex flex-wrap gap-3">
-        <button type="button" onClick={seed} disabled={busy} className="inline-flex items-center gap-2 rounded-xl bg-[#1A312C] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#285047] disabled:opacity-50"><RefreshCw size={16} />{busy ? 'Working…' : 'Load demo data'}</button>
-        <button type="button" onClick={remove} disabled={busy} className="inline-flex items-center gap-2 rounded-xl border border-red-200 px-4 py-2.5 text-sm font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50"><Trash2 size={16} />Remove demo data</button>
+        <button type="button" onClick={() => void changeDemoData('seed')} disabled={busy} className="inline-flex items-center gap-2 rounded-xl bg-[#1A312C] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#285047] disabled:opacity-50"><RefreshCw size={16} />{busy ? 'Working…' : 'Load demo data'}</button>
+        <button type="button" onClick={() => void changeDemoData('remove')} disabled={busy} className="inline-flex items-center gap-2 rounded-xl border border-red-200 px-4 py-2.5 text-sm font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50"><Trash2 size={16} />Remove demo data</button>
       </div>
-      <p className="mt-3 flex items-start gap-2 text-xs leading-5 text-slate-500"><AlertTriangle size={14} className="mt-0.5 shrink-0" />Demo records are stored in your connected Firebase database and labelled. The teacher UID is deliberately fake, so teacher sign-in is not simulated.</p>
+      <p className="mt-3 flex items-start gap-2 text-xs leading-5 text-slate-500"><AlertTriangle size={14} className="mt-0.5 shrink-0" />These labelled demo records are stored in the local Firebase emulator. The teacher UID is deliberately fake, so teacher sign-in is not simulated.</p>
       {message && <p role="status" className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-900">{message}</p>}
       {error && <p role="alert" className="mt-4 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>}
     </section>

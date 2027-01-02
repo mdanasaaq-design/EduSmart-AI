@@ -4,6 +4,7 @@ import { ArrowUpRight, BarChart3, Brain, Building2, CalendarDays, ClipboardCheck
 import { db } from '../firebase'
 import Brand from '../components/Brand'
 import DemoDataTools from '../components/DemoDataTools'
+import { useFirebaseEmulators } from '../firebaseConfig'
 
 const modules = [
   { title: 'Branches', description: 'Manage institute locations and campuses.', icon: Building2, page: 'branches', category: 'INSTITUTE' },
@@ -43,14 +44,14 @@ export default function Dashboard({ user, onLogout, onNavigate }) {
 
   return (
     <main className="app-shell min-h-screen">
-      <nav className="app-topbar"><div className="mx-auto flex max-w-[1400px] items-center justify-between gap-4 px-5 py-4 lg:px-9"><Brand /><div className="flex items-center gap-4"><div className="hidden text-right sm:block"><p className="text-sm font-semibold text-[#1A312C]">{user?.name || user?.email}</p><p className="mt-0.5 text-[11px] font-semibold uppercase tracking-[.15em] text-[#428475]">{role}</p></div><div className="user-avatar">{(user?.name || user?.email || 'U').slice(0, 1).toUpperCase()}</div><button onClick={onLogout} className="button-outline"><LogOut size={15} /> <span className="hidden sm:inline">Sign out</span></button></div></div></nav>
+      <nav className="app-topbar"><div className="mx-auto flex max-w-[1400px] items-center justify-between gap-4 px-5 py-4 lg:px-9"><Brand /><div className="flex items-center gap-4"><div className="hidden text-right sm:block"><p className="text-sm font-semibold text-[#1A312C]">{user?.name || user?.email}</p><p className="mt-0.5 text-[11px] font-semibold uppercase tracking-[.15em] text-[#428475]">{role}</p></div><div className="user-avatar">{(user?.name || user?.email || 'U').slice(0, 1).toUpperCase()}</div><button onClick={onLogout} aria-label="Sign out" className="button-outline"><LogOut size={15} /> <span className="hidden sm:inline">Sign out</span></button></div></div></nav>
       <section className="mx-auto max-w-[1400px] px-5 py-8 lg:px-9 lg:py-11">
         <div className="dashboard-welcome">
           <div><div className="dashboard-kicker"><span className="eyebrow-dot" /> YOUR ACADEMIC WORKSPACE</div><h1>Welcome back, {user?.name?.split(' ')[0] || 'there'}.</h1><p>{admin ? 'Your institute, at a glance. Choose an area to get started.' : 'Your academic workspace is ready when you are.'}</p></div>
           <div className="welcome-mark"><GraduationCap size={32} /><span>EDUSMART / 01</span></div>
         </div>
         {admin ? <>
-          <DemoDataTools />
+          {useFirebaseEmulators && <DemoDataTools />}
           <div className="dashboard-stats"><Stat label="Students" value={stats.students ?? '—'} detail="Student records" icon={Users} /><Stat label="Teachers" value={stats.teachers ?? '—'} detail="Teaching team" icon={School} /><Stat label="Programs" value={stats.programs ?? '—'} detail="Academic programs" icon={GraduationCap} /><Stat label="AI predictions" value={stats.predictions ?? '—'} detail="Risk insights" icon={Brain} /></div>
           {statsError && <p role="status" className="mt-3 text-sm text-amber-800">{statsError}</p>}
           <div className="section-heading"><div><span>YOUR TOOLKIT</span><h2>Everything in its place.</h2></div><p>Choose a workspace to manage your institute.</p></div>

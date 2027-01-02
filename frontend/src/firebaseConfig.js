@@ -1,4 +1,9 @@
-export const firebaseConfig = {
+export const useFirebaseEmulators = import.meta.env.DEV && import.meta.env.VITE_FIREBASE_EMULATORS === 'true'
+
+export const firebaseConfig = useFirebaseEmulators ? {
+  apiKey: 'demo-edusmart-local',
+  projectId: 'demo-edusmart-ai',
+} : {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
   authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
   projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,

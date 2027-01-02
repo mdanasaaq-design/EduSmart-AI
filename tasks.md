@@ -2,7 +2,7 @@
 
 **Last reviewed:** 2026-10-18  
 **Code baseline audited:** `facd992`  
-**Current status:** Latest remote CI passes on commit `40bbe47` (run [39119454945](https://github.com/mdanasaaq-design/EduSmart-AI/actions/runs/39119454945)); this run includes ESLint, Firestore Emulator authorization tests, Python ML tests, browser/helper tests and production build. The build still reports a Firebase chunk over 500 kB and GitHub Actions warns that several actions are being forced from Node.js 20 to 24. Phase 1 local Windows source synchronization, Phase 2 live Firebase Console verification and end-to-end academic workflow acceptance remain open.
+**Current status:** The exam candidate includes the P0 fixes, scoped predictions, accessible analytics and a repeatable local demo. The seeded three-role rehearsal passed in Chromium. See [Development Status](docs/DEVELOPMENT_STATUS.md) for current test and deployment evidence. Live Firebase acceptance and the owner’s Windows checkout synchronization are pending.
 
 Use:
 - `[x]` only for verified work.
@@ -25,6 +25,8 @@ Use:
 
 ## Phase 1 — Source synchronization and CI recovery (P0)
 
+- [x] Pin the Java 21-compatible Firestore emulator tooling in the frontend lockfile and remove the lint blocker on the P0 review branch.
+- [x] Patch the audit's critical-rated frontend dependencies. Review remaining Node-only Firebase dependency findings in Development Status.
 - [ ] Inspect local `git status --short`, current commit and `frontend/src/services/authService.js` diff.
 - [ ] Preserve all local modifications before syncing.
 - [ ] Synchronize to intended `origin/main` without destructive reset/clean commands.
@@ -62,7 +64,8 @@ Use:
 
 ## Phase 4 — Academic workflow integration (P1)
 
-- [x] Fix source-level teacher query truncation: batch `in` queries in groups of 30 instead of silently dropping assignments after the first 30.
+- [x] Load a selected student's teacher-visible history by assigned subject and enrollment. Batch roster queries within the Firestore rule lookup limit.
+- [x] Update teacher assignments and class access together. Test concurrent removal and repeatable emulator-only demo seeding and cleanup.
 - [x] Add boundary tests for 0, 30 and 65 IDs; verified in full CI run [39117547050](https://github.com/mdanasaaq-design/EduSmart-AI/actions/runs/39117547050).
 - [x] Replace the guessed missed-assessment proxy with an explicit integer input (0–7); parser boundary tests passed in CI run [39119008601](https://github.com/mdanasaaq-design/EduSmart-AI/actions/runs/39119008601).
 - [~] Make enrollment writes and current-student pointer changes atomic; ESLint/build pass in CI run [39119008601](https://github.com/mdanasaaq-design/EduSmart-AI/actions/runs/39119008601); live/manual enrollment verification remains pending.
@@ -91,6 +94,10 @@ Use:
 - [ ] Independently verify live rules and index state if deployment is authorized.
 
 ## Phase 6 — UI/UX and reliability polish (P2)
+
+- [x] Show the saved model version, class, year, subject and vote share to the student, with the matching recommendation.
+- [x] Use saved in-scope inputs and verify analytics with a text summary and mobile viewport.
+- [x] Rehearse with repeatable local Auth and Firestore fixtures and verify keyboard focus on the Analytics navigation control.
 
 - [ ] Verify Create Admin and Sign In navigation on live site.
 - [ ] Review loading, empty, success, validation and error states.

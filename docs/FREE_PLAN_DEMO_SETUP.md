@@ -100,4 +100,12 @@ If sign-in succeeds but the workspace cannot load, inspect the Auth UID, `users/
 - The user who creates Auth users in the Console must keep the credentials secure and share them privately only with the intended demo participants.
 - Cloud Functions-dependent registration/recovery workflows remain blocked unless already deployed and verified.
 - This runbook does not prove the live Hosting site matches the current GitHub revision.
-- Do not use predictions as real-world academic-risk assessments; the current model mapping/artifact correction remains a separate acceptance gate.
+- Use predictions as advisory indicators for the synthetic demo. The [model evaluation](../ml/EVALUATION.md) records the verified mapping, artifact, and limitations.
+
+## Local emulator rehearsal
+
+With Node.js 22 and Java 21, open two terminals in `frontend`. Run `npm ci` and `npm run emulators` in the first terminal. Add `VITE_FIREBASE_EMULATORS=true` to `frontend/.env.development.local` and run `npm run dev` in the second. The development app uses Auth at `127.0.0.1:9099` and Firestore at `127.0.0.1:8787` under `demo-edusmart-ai`. The app initializes that demo project even when a real web config is present locally.
+
+Once both emulators are running, use `npm run seed:exam` from `frontend`. It creates four synthetic Auth accounts, matching role profiles, one class, one subject and two linked enrollments. The command prints the local sign-in details. It connects only to the loopback emulators for `demo-edusmart-ai`. A second run keeps existing fixtures and checks for collisions. Use the admin workspace to assign Demo Teacher to Engineering Mathematics in CSE Year 2, then follow the [exam walkthrough](EXAM_DEMO_CHECKLIST.md#local-exam-walkthrough-start-here).
+
+For a custom cohort, provision disposable Auth accounts and link them to Firestore profiles in the emulator. The optional **Demo data lab** uses separate academic fixtures with a placeholder teacher UID. Use `seed:exam` for the signed-in walkthrough.
