@@ -101,7 +101,7 @@ function GradeApproval({ enrollment, marks, latest, reload, user }) {
     {marks.length > 0 && <form className="mt-3 space-y-3" onSubmit={publish}>
       {[...groups].map(([id, options]) => <label key={id} className="block text-sm">
         {options[0].subjectName || id}
-        <select className={inputStyle} value={selected[id] ?? ''} onChange={event => setSelected({ ...selected, [id]: event.target.value })}>
+        <select aria-label={options[0].subjectName || id} className={inputStyle} value={selected[id] ?? ''} onChange={event => setSelected({ ...selected, [id]: event.target.value })}>
           <option value="">Leave this subject out</option>
           {options.map(mark => <option key={mark.id} value={mark.id}>
             {mark.value}% · {mark.createdAt?.toDate().toLocaleString() ?? 'Time unavailable'}
