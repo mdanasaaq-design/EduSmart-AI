@@ -51,6 +51,7 @@ jobs:
           const { createHash } = require('node:crypto')
           const { readFileSync } = require('node:fs')
           const project = 'edusmart-ai-c4692'
+          const resourceManager = 'https://cloudresourcemanager.googleapis.com/v1/projects/' + project
           const required = [
             'firebase.projects.get',
             'firebasehosting.sites.get',
@@ -60,20 +61,41 @@ jobs:
             'firebaserules.rulesets.get',
             'firebaserules.rulesets.create',
             'datastore.indexes.list',
+            'datastore.indexes.create',
           ]
+          function describeError(error) {
+            const response = error.response
+            const details = response?.data?.error?.details ?? []
+            const categories = {
+              SERVICE_DISABLED: 'API disabled',
+              ACCESS_TOKEN_SCOPE_INSUFFICIENT: 'token scope denied',
+              SECURITY_POLICY_VIOLATED: 'security policy denied access',
+              VPC_SERVICE_CONTROLS: 'service perimeter denied access',
+              IAM_PERMISSION_DENIED: 'IAM permission denied',
+            }
+            const reason = details.map(detail => Object.hasOwn(categories, detail.reason) && categories[detail.reason]).find(Boolean)
+            return 'HTTP ' + (response?.status ?? 'unavailable') + (reason ? ' (' + reason + ')' : '')
+          }
           async function check() {
             const key = JSON.parse(readFileSync(process.env.GOOGLE_APPLICATION_CREDENTIALS, 'utf8'))
+            if (key.type !== 'service_account' || typeof key.client_email !== 'string') {
+              console.error('The repository secret does not contain a service account key.')
+              process.exitCode = 1
+              return
+            }
             console.log('Secret identity home project equals the release target: ' + (key.project_id === project))
             const expected = process.env.EXPECTED_PRINCIPAL_SHA256
             if (expected) {
-              const actual = createHash('sha256').update(key.client_email.trim().toLowerCase()).digest('hex')
-              console.log('Secret identity matches the supplied principal: ' + (actual === expected))
-              if (actual !== expected) process.exitCode = 1
+              const fingerprint = createHash('sha256').update(key.client_email.trim().toLowerCase()).digest('hex')
+              console.log('Secret identity matches the supplied principal: ' + (fingerprint === expected))
+              if (fingerprint !== expected) process.exitCode = 1
             }
             const auth = new GoogleAuth({ scopes: ['https://www.googleapis.com/auth/cloud-platform'] })
             const client = await auth.getClient()
+            await client.getAccessToken()
+            console.log('Google accepted the service account key and issued an access token.')
             const { data } = await client.request({
-              url: 'https://cloudresourcemanager.googleapis.com/v1/projects/' + project + ':testIamPermissions',
+              url: resourceManager + ':testIamPermissions',
               method: 'POST',
               data: { permissions: required },
             })
@@ -83,9 +105,12 @@ jobs:
               console.error('Deployment identity is missing permissions in ' + project + ': ' + missing.join(', '))
               process.exitCode = 1
             }
-            const demoPermissions = ['firebaseauth.users.create', 'firebaseauth.users.delete', 'datastore.entities.create', 'datastore.entities.delete']
+            const demoPermissions = [
+              'firebaseauth.users.create', 'firebaseauth.users.get', 'firebaseauth.users.delete',
+              'datastore.entities.create', 'datastore.entities.get', 'datastore.entities.update', 'datastore.entities.delete',
+            ]
             const demoTest = await client.request({
-              url: 'https://cloudresourcemanager.googleapis.com/v1/projects/' + project + ':testIamPermissions',
+              url: resourceManager + ':testIamPermissions',
               method: 'POST',
               data: { permissions: demoPermissions },
             })
@@ -97,7 +122,7 @@ jobs:
                 console.log(label + ': HTTP ' + result.status)
                 return result.data
               } catch (err) {
-                console.log(label + ': HTTP ' + (err.response?.status ?? 'unavailable'))
+                console.log(label + ': ' + describeError(err))
                 process.exitCode = 1
                 return {}
               }
@@ -111,7 +136,7 @@ jobs:
             if (!hosting.releases?.[0]?.name || !rules.rulesetName) process.exitCode = 1
           }
           check().catch(error => {
-            console.error('Firebase access check failed: HTTP ' + (error.response?.status ?? 'unavailable'))
+            console.error('Firebase access check failed: ' + describeError(error))
             process.exitCode = 1
           })
           JS
