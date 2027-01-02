@@ -12,6 +12,7 @@ import { collection, doc, getDoc, getDocs, query, serverTimestamp, setDoc, updat
 import { loadTeacherHistory, queryEnrollmentRecords } from '../src/services/academicRecordService.js'
 import { removeTeacherAssignment, saveTeacherAssignment } from '../src/services/teacherAssignmentService.js'
 import { updateDemoData } from '../src/services/demoDataService.js'
+import { createStudentRecord, importRoster } from '../src/services/rosterImportService.js'
 
 const projectId = 'demo-edusmart-ai'
 let testEnv
@@ -340,4 +341,63 @@ test('demo seed and cleanup are repeatable, preserve edits, and leave untagged d
   assert.equal(await updateDemoData(admin, documents, 'remove'), 1)
   assert.equal(await updateDemoData(admin, documents, 'remove'), 0)
   assert.equal((await getDoc(second)).get('name'), 'Existing record')
+})
+
+const rosterPlacement = { yearId: 'year-1', classId: 'class-1', sectionId: 'section-1' }
+
+async function seedRosterPlacement(db) {
+  await Promise.all([
+    setDoc(doc(db, 'academicYears', 'year-1'), { name: '2026–2027', status: 'Active' }),
+    setDoc(doc(db, 'classes', 'class-1'), { name: 'Engineering', academicYearId: 'year-1' }),
+    setDoc(doc(db, 'sections', 'section-1'), { name: 'A', classId: 'class-1' }),
+    setDoc(doc(db, 'sections', 'section-2'), { name: 'B', classId: 'class-1' }),
+  ])
+}
+
+test('roster import links an existing UID, persists both records and does not repeat them on retry', async () => {
+  const db = testEnv.authenticatedContext('admin-1').firestore()
+  await seedRosterPlacement(db)
+  await setDoc(doc(db, 'students', 'legacy-person'), {
+    name: 'Linked Student', admissionNumber: 'EX-2', userId: 'student-1', status: 'Active',
+  })
+  const rows = [
+    { line: 2, admissionNumber: 'EX-1', name: 'New Student', email: '' },
+    { line: 3, admissionNumber: 'EX-2', name: 'Linked Student', email: '' },
+  ]
+  assert.deepEqual(await importRoster(db, rows, rosterPlacement), { added: 2, alreadyEnrolled: 0 })
+  assert.deepEqual(await importRoster(db, rows, rosterPlacement), { added: 0, alreadyEnrolled: 2 })
+  const student = await getDoc(doc(db, 'students', 'intake-EX-1'))
+  assert.equal(student.data().currentSectionId, 'section-1')
+  const enrollment = doc(db, 'enrollments', 'legacy-person__class-1__year-1')
+  assert.equal((await getDoc(enrollment)).data().studentUserId, 'student-1')
+  const linkedDb = testEnv.authenticatedContext('student-1').firestore()
+  const unrelatedDb = testEnv.authenticatedContext('student-2').firestore()
+  await assertSucceeds(getDoc(doc(linkedDb, enrollment.path)))
+  await assertFails(getDoc(doc(unrelatedDb, enrollment.path)))
+})
+
+test('a conflicting row leaves all rows unapplied and a teacher cannot import', async () => {
+  const db = testEnv.authenticatedContext('admin-1').firestore()
+  await seedRosterPlacement(db)
+  const existing = [{ line: 2, admissionNumber: 'EX-2', name: 'Existing', email: '' }]
+  await importRoster(db, existing, { ...rosterPlacement, sectionId: 'section-2' })
+  const newRow = { line: 2, admissionNumber: 'EX-1', name: 'New', email: '' }
+  await assert.rejects(importRoster(db, [newRow, ...existing], rosterPlacement), /different placement/)
+  assert.equal((await getDoc(doc(db, 'students', 'intake-EX-1'))).exists(), false)
+  const teacher = testEnv.authenticatedContext('teacher-1').firestore()
+  await assertFails(importRoster(teacher, [newRow], rosterPlacement))
+})
+
+test('an import and simultaneous manual creation cannot create duplicate student IDs', async () => {
+  const db = testEnv.authenticatedContext('admin-1').firestore()
+  await seedRosterPlacement(db)
+  const profile = { admissionNumber: 'EX-1', name: 'New Student', email: '', status: 'Active', userId: '' }
+  const row = { line: 2, ...profile }
+  const [intake] = await Promise.allSettled([
+    importRoster(db, [row], rosterPlacement),
+    createStudentRecord(db, profile),
+  ])
+  assert.equal(intake.status, 'fulfilled')
+  const matching = await getDocs(query(collection(db, 'students'), where('admissionNumber', '==', 'EX-1')))
+  assert.equal(matching.size, 1)
 })

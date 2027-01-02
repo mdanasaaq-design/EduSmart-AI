@@ -11,12 +11,13 @@ Updated 2 January 2027. This page records evidence. Proposed scope and sequencin
 | Firebase authorization | Blocked | [Preflight](https://github.com/mdanasaaq-design/EduSmart-AI/actions/runs/53287671810) shows Google issued a token but denied effective permissions for Firebase project access, Hosting, Firestore rules and indexes, and disposable-user verification |
 | Live acceptance | Pending | At the last check the public site served an older model. Deployment and sign-in, permissions and workflow checks for all three live roles remain pending |
 | Callable account provisioning | Source exists; live availability unverified | Current no-Blaze constraint remains binding. Follow the [demo setup](FREE_PLAN_DEMO_SETUP.md) |
-| Global platform | Planned | Feature register, architecture proposal, rollout and acceptance gates are available. Implementation starts after review. Proposed stack changes are subject to a separate decision |
+| Global platform | Plan merged | [PR #3](https://github.com/mdanasaaq-design/EduSmart-AI/pull/3) sets the first college pilot and later expansion. The pilot uses synthetic data while institutional ownership, data approval and persistence decisions are pending |
+| Roster import | Tested locally on the implementation branch | One-section CSV preview, valid atomic writes, rollback on conflict, duplicate-safe retry and preserved account linkage. The current Firebase app remains the persistence baseline. This work does not complete the public admissions or registrar pilot |
 
 ## Next actions
 
 - **Existing release:** REL-01 verifies the account receiving IAM grants is the deployment identity. Then run the permissions preflight and REL-02. See the [runbook](FIREBASE_DEPLOYMENT.md).
-- **Platform:** Begin with PLAT-01, the college-pilot workflow and ownership discovery, once the planning change is reviewed. See the [task tracker](../tasks.md).
+- **Platform:** Select the real pilot department and record authorized data and operational contacts in PLAT-01. Use the CSV prototype to validate intake and continue the architecture and workflow review. See the [task tracker](../tasks.md).
 
 ## Future verification ledger
 
