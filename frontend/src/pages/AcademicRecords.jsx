@@ -212,14 +212,14 @@ export default function AcademicRecords({ user, onBack }) {
       const saved = { ...record, id: ref.id, createdAt: Timestamp.now() }
       if (isTeacher) {
         setTeacherHistory(current => current?.studentId === studentId
-          ? { ...current, [type]: [...current[type], saved] }
+          ? { ...current, [type]: uniqueRows([...current[type], saved]) }
           : current)
       }
       if (type === 'marks') {
-        if (!isTeacher) setMarks(current => [...current, saved])
+        if (!isTeacher) setMarks(current => uniqueRows([...current, saved]))
         setMark('')
       } else {
-        if (!isTeacher) setAttendance(current => [...current, saved])
+        if (!isTeacher) setAttendance(current => uniqueRows([...current, saved]))
         setAtt('')
       }
       setMsg(type === 'marks' ? 'Marks saved.' : 'Attendance saved.')

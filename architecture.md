@@ -130,3 +130,11 @@ Start with the current Firebase stack for the demo and prototypes. Compare tenan
 ### Integrations and delivery
 
 Use supported APIs and minimum permissions, with safe retries, verified webhook authenticity where applicable, idempotency keys and an operator-visible reconciliation queue. Choose exchanges by use case, such as OneRoster for rosters, LTI for learning tools, QTI for items and Open Badges or CLR for credentials. Staging uses separate credentials and authorized test data. The [operations plan](docs/SECURITY_AND_OPERATIONS.md) owns privacy, monitoring, recovery and release safeguards.
+
+### Pilot timetable, attendance and coursework
+
+The admin timetable writes the date's conflict map and one class session in a Firestore transaction. Room, teacher and section conflicts are serialized per local date; cancellation releases the slot without deleting the session. Timetable reads use an authenticated teacher's UID or an authoritative student enrollment with matching class, year and section.
+
+Each session has one attendance entry per enrollment, with a revision check and immutable change entries in the same commit. Coursework lives under its session, with one submission per enrollment. The assigned teacher can read and return feedback while learners can read and edit only their own unreviewed responses. The scoped role and link checks are enforced by Firestore.
+
+Grade publication uses an enrollment-scoped sequence and immutable result versions. A publication transaction verifies source marks and checks the expected revision before committing the next version. The administrator chooses final saved percentages, and subsequent source mark edits leave approved copies intact. The learner can read only results linked to their enrollment. The printable academic result is the pilot output. Institutional transcript policies and external credential issuance are later acceptance work.

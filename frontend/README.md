@@ -62,3 +62,13 @@ The risk model is trained on synthetic data and is for demonstration only. Its o
 In the administrator workspace, open **Students & Enrollments** and choose **Import a roster**. Download the template, choose an active year, class and section, and load a UTF-8 CSV with `admission_number`, `name` and optional `email`. One file supports up to 100 students for a single section. Review the preview and submit. Correct row errors before retrying.
 
 The batch creates academic records atomically. Matching profiles can be enrolled without changing their linked account. Existing matching enrollments are counted separately and conflicting placements require manual review. Configure student sign-in separately through an authorized account workflow. Rehearse with the local emulator and synthetic data while institutional approval and access controls are pending.
+
+## College pilot timetable, attendance and coursework
+
+Sign in as the local demo administrator, open **Class Timetable**, and select a date. Publish a session for an existing teacher assignment and class section. Times use the institution's local schedule. The pilot refuses overlaps for the same teacher, section or room. Cancellation preserves the session and frees the slot.
+
+Sign in as the assigned teacher and open the session register. Select and save each learner's status. A correction records the previous and new status and who made the change. Publish a text assignment in the same workspace. A linked learner in the section can open the session, submit a text response, and read returned feedback. A teacher can reload the register and coursework between sign-ins. The register is separate from the earlier percentage-based demo records and synthetic risk model.
+
+## Approval and printable results
+
+After an assigned teacher saves marks through **Attendance & Marks**, open **Grade Approval** as an administrator. Select a linked enrollment, choose the final saved mark for each subject, then approve and publish. The learner finds the released version in **Published Results** and can print it or save a PDF with the browser. Corrections require a reason and create a new version. The record reflects manual approval of saved percentages in this pilot.

@@ -18,9 +18,9 @@ This file tracks planned execution. The [feature register](docs/FEATURE_REGISTER
 | PLAT-03 | After PLAT-01 | Engineering and security | Compare current Firestore with a relational option on two-tenant isolation, transactions, reports, migration and cost. Record proposed choice and review it before changing persistence |
 | PLAT-04 | After PLAT-02/03 | Engineering and QA | Establish stable identifiers, policy scopes, feature flags, audit events, synthetic fixtures, negative access tests, monitoring and environment boundaries |
 | PLAT-05 | CSV slice locally tested; broader intake follows PLAT-04 | Registrar and engineering | Release catalog/intake and idempotent enrollment import, with a preview, duplicate reconciliation and receipt per successful operation |
-| PLAT-06 | After PLAT-05 | Registrar and engineering | Publish offerings, timetable and role-linked rosters, rejecting conflicts and retaining historical schedules |
-| PLAT-07 | After PLAT-06 | Teaching lead and engineering | Save session attendance and corrections, accept assignments and feedback, and prevent duplicate submissions during retry |
-| PLAT-08 | After PLAT-07 | Registrar and engineering | Review and publish grades, issue a versioned transcript, and preserve an auditable correction workflow |
+| PLAT-06 | Local timetable slice implemented | Registrar and engineering | Publish offerings, timetable and role-linked rosters, rejecting conflicts and retaining historical schedules |
+| PLAT-07 | Local register and text coursework slices implemented | Teaching lead and engineering | Save session attendance and corrections, accept assignments and feedback, and prevent duplicate submissions during retry |
+| PLAT-08 | Versioned result approval and printable record implemented locally | Registrar and engineering | Review and publish grades, issue a versioned transcript, and preserve an auditable correction workflow |
 | PLAT-09 | After PLAT-08 | QA and institutional owner | Walk through intake to transcript across roles. Demonstrate permission denials, mobile/keyboard, exports, restore and support handoff. Record exact candidate evidence |
 | PLAT-10 | After PLAT-09 | Product and pilot owner | Compare staff work against the baseline, triage defects, then decide school expansion and real-data onboarding |
 

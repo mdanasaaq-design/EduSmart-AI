@@ -178,4 +178,4 @@ For each executed test, record:
 | PLAT-T07 | 3 | Employer can submit scoped evidence and assessor alone approves it. Test transfer equivalence, grade amendments, revocation and regulator export |
 | PLAT-T08 | 4 | During parallel operations validate data counts, permissions, workflow parity, support, rollback and usable exports before replacing a prior tool |
 
-All platform cases are planned. PR and release ledgers belong in [Development Status](DEVELOPMENT_STATUS.md).
+Platform cases are verified incrementally. The timetable increment covers booking collisions, cancellation history, lesson-scoped attendance and corrections, and learner isolation. The coursework flow covers assignment publication, a learner response and scoped teacher feedback. The grade increment covers unpublished results, immutable version history and the linked learner's printable result. Capture remaining institutional and release evidence in [Development Status](DEVELOPMENT_STATUS.md).

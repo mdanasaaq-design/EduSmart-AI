@@ -10,6 +10,7 @@ const modules = [
   { title: 'Branches', description: 'Manage institute locations and campuses.', icon: Building2, page: 'branches', category: 'INSTITUTE' },
   { title: 'Programs', description: 'Organize programs and qualifications.', icon: GraduationCap, page: 'programs', category: 'INSTITUTE' },
   { title: 'Academic Years', description: 'Keep sessions and academic calendars in sync.', icon: CalendarDays, page: 'academic-years', category: 'ACADEMICS' },
+  { title: 'Class Timetable', description: 'Publish sessions and manage attendance registers.', icon: CalendarDays, page: 'sessions', category: 'ACADEMICS' },
   { title: 'Classes & Sections', description: 'Build a clear structure for every cohort.', icon: LayoutDashboard, page: 'classes-sections', category: 'ACADEMICS' },
   { title: 'Students & Enrollments', description: 'Manage student records and class enrollment.', icon: Users, page: 'students', category: 'PEOPLE' },
   { title: 'Teachers', description: 'Maintain teacher profiles and details.', icon: Users, page: 'teachers', category: 'PEOPLE' },
@@ -17,6 +18,7 @@ const modules = [
   { title: 'Teacher Assignments', description: 'Connect teachers with classes and subjects.', icon: Link2, page: 'assignments', category: 'PEOPLE' },
   { title: 'User Access & Roles', description: 'Create teacher/student accounts and manage their workspace access.', icon: ShieldCheck, page: 'user-access', category: 'PEOPLE' },
   { title: 'Attendance & Marks', description: 'Record performance and generate risk insights.', icon: ClipboardCheck, page: 'records', category: 'INSIGHTS' },
+  { title: 'Grade Approval', description: 'Review marks and issue academic results.', icon: GraduationCap, page: 'results', category: 'ACADEMICS' },
   { title: 'Analytics', description: 'Explore institute metrics and risk patterns.', icon: BarChart3, page: 'analytics', category: 'INSIGHTS' },
 ]
 
@@ -56,7 +58,7 @@ export default function Dashboard({ user, onLogout, onNavigate }) {
           {statsError && <p role="status" className="mt-3 text-sm text-amber-800">{statsError}</p>}
           <div className="section-heading"><div><span>YOUR TOOLKIT</span><h2>Everything in its place.</h2></div><p>Choose a workspace to manage your institute.</p></div>
           <div className="dashboard-groups">{grouped.map((group) => <section className="module-group" key={group.category}><div className="group-heading"><span>{group.category}</span><i /></div><div className="module-grid">{group.items.map((module) => <Module key={module.title} {...module} onClick={() => onNavigate(module.page)} />)}</div></section>)}</div>
-        </> : <div className="mt-8 grid max-w-3xl gap-4 sm:grid-cols-2"><Module title={role === 'teacher' ? 'Teaching Workspace' : 'My Academic Workspace'} description={role === 'teacher' ? 'Review your assigned classes and subjects.' : 'View your own attendance, marks and academic insights.'} icon={ClipboardCheck} category="YOUR SPACE" onClick={() => onNavigate('role')} />{role === 'teacher' && <Module title="Attendance & Marks" description="Record attendance and marks for your assigned classes and generate a risk insight." icon={Brain} category="ACADEMIC RECORDS" onClick={() => onNavigate('records')} />}</div>}
+        </> : <div className="mt-8 grid max-w-3xl gap-4 sm:grid-cols-2"><Module title={role === 'teacher' ? 'Teaching Workspace' : 'My Academic Workspace'} description={role === 'teacher' ? 'Review your assigned classes and subjects.' : 'View your own attendance, marks and academic insights.'} icon={ClipboardCheck} category="YOUR SPACE" onClick={() => onNavigate('role')} />{['teacher', 'student'].includes(role) && <Module title="Class Timetable" description={role === 'teacher' ? 'See your sessions and mark attendance.' : 'See your sessions and attendance.'} icon={CalendarDays} category="YOUR SPACE" onClick={() => onNavigate('sessions')} />}{role === 'student' && <Module title="Published Results" description="View or print your released academic results." icon={GraduationCap} category="YOUR SPACE" onClick={() => onNavigate('results')} />}{role === 'teacher' && <Module title="Attendance & Marks" description="Record attendance and marks for your assigned classes and generate a risk insight." icon={Brain} category="ACADEMIC RECORDS" onClick={() => onNavigate('records')} />}</div>}
       </section>
       <footer className="dashboard-footer"><span>EduSmart AI</span><span>Every learner deserves the chance to thrive.</span></footer>
     </main>

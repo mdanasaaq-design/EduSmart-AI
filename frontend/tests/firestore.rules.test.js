@@ -13,6 +13,9 @@ import { loadTeacherHistory, queryEnrollmentRecords } from '../src/services/acad
 import { removeTeacherAssignment, saveTeacherAssignment } from '../src/services/teacherAssignmentService.js'
 import { updateDemoData } from '../src/services/demoDataService.js'
 import { createStudentRecord, importRoster } from '../src/services/rosterImportService.js'
+import { loadCoursework, publishCoursework, returnFeedback, submitCoursework } from '../src/services/courseworkService.js'
+import { cancelSession, loadDay, loadRoll, publishSession, saveRollEntry } from '../src/services/sessionService.js'
+import { availableGrades, releaseResult, resultEnrollments, resultVersions } from '../src/services/publishedResultsService.js'
 
 const projectId = 'demo-edusmart-ai'
 let testEnv
@@ -400,4 +403,95 @@ test('an import and simultaneous manual creation cannot create duplicate student
   assert.equal(intake.status, 'fulfilled')
   const matching = await getDocs(query(collection(db, 'students'), where('admissionNumber', '==', 'EX-1')))
   assert.equal(matching.size, 1)
+})
+
+test('sessions preserve schedule conflicts, linked visibility and attendance corrections', async () => {
+  const admin = testEnv.authenticatedContext('admin-1').firestore()
+  const teacher = testEnv.authenticatedContext('teacher-1').firestore()
+  const student = testEnv.authenticatedContext('student-2').firestore()
+  const unrelated = testEnv.authenticatedContext('student-1').firestore()
+  await seedRosterPlacement(admin)
+  await updateDoc(doc(admin, 'teacherAssignments', 'teacher-1__subject-1__class-1'), {
+    teacherName: 'Teacher', subjectName: 'Mathematics',
+  })
+  await setDoc(doc(admin, 'students', 'student-2'), { userId: 'student-2', name: 'Linked Learner' })
+  await updateDoc(doc(admin, 'enrollments', 'student-2__class-1__year-1'), {
+    sectionId: 'section-1', studentName: 'Linked Learner',
+  })
+  const input = {
+    date: '2027-01-07', assignmentId: 'teacher-1__subject-1__class-1', sectionId: 'section-1',
+    start: '09:00', end: '10:00', room: 'Lab 1',
+  }
+  const [first, second] = await Promise.allSettled([publishSession(admin, input), publishSession(admin, input)])
+  const winning = [first, second].find(item => item.status === 'fulfilled')
+  const losing = [first, second].find(item => item.status === 'rejected')
+  assert.ok(winning)
+  assert.match(losing.reason.message, /overlaps/)
+  const sessionId = winning.value
+  await assertFails(publishSession(teacher, { ...input, start: '10:00', end: '11:00' }))
+  await assertFails(setDoc(doc(unrelated, 'studentTimetableLinks', 'student-1'), { studentId: 'student-2' }))
+  await assertFails(getDoc(doc(unrelated, 'classSessions', sessionId)))
+  assert.equal((await loadDay(teacher, { role: 'teacher', uid: 'teacher-1' }, input.date)).length, 1)
+  assert.equal((await loadDay(student, { role: 'student', uid: 'student-2' }, input.date)).length, 1)
+  assert.equal((await loadDay(unrelated, { role: 'student', uid: 'student-1' }, input.date)).length, 0)
+  const enrollmentId = 'student-2__class-1__year-1'
+  const register = await loadRoll(teacher, { id: sessionId, classId: 'class-1', academicYearId: 'year-1', sectionId: 'section-1' })
+  assert.deepEqual(register.map(row => row.id), [enrollmentId])
+  const firstEntry = await saveRollEntry(teacher, sessionId, enrollmentId, 'Present', 0, 'teacher-1')
+  assert.equal(firstEntry.revision, 1)
+  await assert.rejects(saveRollEntry(teacher, sessionId, enrollmentId, 'Absent', 0, 'teacher-1'), /changed since/)
+  await saveRollEntry(teacher, sessionId, enrollmentId, 'Late', 1, 'teacher-1')
+  const audit = await getDoc(doc(admin, 'sessionAttendance', sessionId, 'entries', enrollmentId, 'changes', '2'))
+  assert.equal(audit.data().previousStatus, 'Present')
+  const sessions = await loadDay(student, { role: 'student', uid: 'student-2' }, input.date)
+  assert.equal(sessions[0].attendance, 'Late')
+  await assertFails(saveRollEntry(student, sessionId, enrollmentId, 'Absent', 2, 'student-2'))
+  const assignment = await publishCoursework(teacher, { id: sessionId }, 'Practice', 'Explain the method.')
+  await assertFails(publishCoursework(student, { id: sessionId }, 'Invalid', 'Invalid'))
+  const [studentView] = await loadCoursework(student, sessions[0], false)
+  assert.equal(studentView.submission, null)
+  await submitCoursework(student, sessions[0], assignment.id, 'My first answer', '')
+  await assert.rejects(returnFeedback(teacher, { id: sessionId }, assignment.id, enrollmentId,
+    'Wrong revision', 'Earlier answer'), /response has changed/)
+  await submitCoursework(student, sessions[0], assignment.id, 'My updated answer', 'My first answer')
+  await returnFeedback(teacher, { id: sessionId }, assignment.id, enrollmentId, 'Clear explanation.', 'My updated answer')
+  const [reviewed] = await loadCoursework(student, sessions[0], false)
+  assert.equal(reviewed.submission.feedback, 'Clear explanation.')
+  await assertFails(getDoc(doc(unrelated, 'classSessions', sessionId, 'coursework', assignment.id, 'submissions', enrollmentId)))
+  await assert.rejects(submitCoursework(student, sessions[0], assignment.id, 'Changed after feedback', 'My updated answer'), /already reviewed/)
+  await cancelSession(admin, { id: sessionId })
+  await assertFails(saveRollEntry(teacher, sessionId, enrollmentId, 'Absent', 2, 'teacher-1'))
+  await publishSession(admin, input)
+  const revised = await loadDay(admin, { role: 'admin', uid: 'admin-1' }, input.date)
+  assert.deepEqual(revised.map(item => item.status).sort(), ['Cancelled', 'Published'])
+})
+
+test('grade publication preserves versions and is visible only to the linked learner', async () => {
+  const admin = testEnv.authenticatedContext('admin-1').firestore()
+  const teacher = testEnv.authenticatedContext('teacher-1').firestore()
+  const linked = testEnv.authenticatedContext('student-2').firestore()
+  const unrelated = testEnv.authenticatedContext('student-1').firestore()
+  const enrollmentId = 'student-2__class-1__year-1'
+  await updateDoc(doc(admin, 'enrollments', enrollmentId), {
+    studentName: 'Linked Learner', admissionNumber: 'EX-002', className: 'Engineering', academicYearName: '2027', sectionId: 'section-1',
+  })
+  await setDoc(doc(admin, 'marks', 'result-maths'), {
+    studentId: 'student-2', studentUserId: 'student-2', classId: 'class-1', academicYearId: 'year-1', sectionId: 'section-1',
+    subjectId: 'math', subjectName: 'Mathematics', value: 82,
+  })
+  const [enrollment] = (await resultEnrollments(admin, { role: 'admin' })).filter(item => item.id === enrollmentId)
+  const grades = await availableGrades(admin, enrollment)
+  assert.equal(grades.length, 1)
+  await assertFails(releaseResult(teacher, enrollmentId, grades, 0, 'teacher-1', ''))
+  assert.deepEqual(await resultVersions(linked, enrollmentId), [])
+  await releaseResult(admin, enrollmentId, grades, 0, 'admin-1', '')
+  assert.equal((await resultVersions(linked, enrollmentId))[0].marks[0].grade, 82)
+  await assertFails(resultVersions(unrelated, enrollmentId))
+  await assert.rejects(releaseResult(admin, enrollmentId, grades, 1, 'admin-1', 'Duplicate'), /already match/)
+  await updateDoc(doc(admin, 'marks', 'result-maths'), { value: 86 })
+  await assert.rejects(releaseResult(admin, enrollmentId, grades, 1, 'admin-1', 'Corrected mark'), /selected marks changed/)
+  const corrected = await availableGrades(admin, enrollment)
+  await releaseResult(admin, enrollmentId, corrected, 1, 'admin-1', 'Corrected mark')
+  assert.deepEqual((await resultVersions(linked, enrollmentId)).map(result => result.marks[0].grade), [86, 82])
+  await assertFails(updateDoc(doc(admin, 'publishedResults', enrollmentId, 'versions', '1'), { reason: 'Tampered' }))
 })
